@@ -76,8 +76,11 @@ def test_quantum_hint_uses_solver_result():
                                         iterations=12, problem=SimpleNamespace(space=256, n_blanks=4))
     act(g, ui, 1, type="qhint", sel=None)            # no solver given: nothing happens
     assert g.hints_used == 0
-    apply_action(g, ui, {"nonce": 2, "type": "qhint", "sel": None}, grover=fake)
-    assert g.hints_used == 1 and ui.msg_kind == "quantum"
+    i = blank(g)
+    wrong = next(d for d in p.DIGITS if d != sol[i])
+    act(g, ui, 2, type="digit", digit=wrong, sel=i)
+    apply_action(g, ui, {"nonce": 3, "type": "qhint", "sel": i}, grover=fake)
+    assert g.hints_used == 1 and ui.msg_kind == "quantum" and g.values[i] == sol[i]
 
 
 def test_unknown_or_malformed_actions_are_rejected():
@@ -93,6 +96,7 @@ def test_board_props_are_json_safe_and_complete():
     props = board_props(g, ui)
     json.dumps(props)
     assert len(props["values"]) == 16 and props["status"] == "playing"
+    assert props["score"] is None
     assert props["remaining"]["2"] == 0          # Easy 1 already has every 2
     i = blank(g)
     for d in (1, 2, 3, 4):
@@ -102,14 +106,21 @@ def test_board_props_are_json_safe_and_complete():
     assert props["status"] == "lost" and props["msgKind"] == "lost" and not props["running"]
 
 
-def test_wrong_mark_clears_on_next_action():
+def test_incorrect_entries_stay_visible_until_corrected():
     g, ui = setup()
-    i = blank(g)
+    i, j, *_ = p.blanks(g.puzzle.grid)
     wrong = next(d for d in (1, 2, 3, 4) if d != g.puzzle.solution[i])
+    other_wrong = next(d for d in p.DIGITS if d != g.puzzle.solution[j])
     act(g, ui, 1, type="digit", digit=wrong, sel=i)
-    assert board_props(g, ui)["wrong"] == i
-    act(g, ui, 2, type="notes", sel=i)
-    assert board_props(g, ui)["wrong"] is None
+    act(g, ui, 2, type="digit", digit=other_wrong, sel=j)
+    props = board_props(g, ui)
+    assert props["values"][i] == wrong and props["values"][j] == other_wrong
+    assert props["wrong"] == [i, j]
+    assert props["blanksLeft"] == props["totalBlanks"]
+    assert i in props["lens"]["blanks"] and j in props["lens"]["blanks"]
+    act(g, ui, 3, type="digit", digit=g.puzzle.solution[i], sel=i)
+    assert board_props(g, ui)["wrong"] == [j]
+    assert g.values[i] == g.puzzle.solution[i] and g.values[j] == other_wrong
 
 
 def test_lens_props_follow_the_current_board():
@@ -123,7 +134,9 @@ def test_lens_props_follow_the_current_board():
     assert lens["N"] == 64 and i not in lens["blanks"]
     for c in lens["blanks"]:
         g.place(c, g.puzzle.solution[c])
-    assert lens_props(g) is None and board_props(g, ui)["lens"] is None
+    props = board_props(g, ui)
+    assert lens_props(g) is None and props["lens"] is None
+    assert props["score"] == g.score
 
 
 def test_measure_action_stores_result_for_the_board():
@@ -132,15 +145,36 @@ def test_measure_action_stores_result_for_the_board():
     fn = lambda grid, k: run_grover(grid, iterations=k, backend="fast", seed=1)
     apply_action(g, ui, {"nonce": 1, "type": "measure", "k": 12, "sel": None}, measure=fn)
     m = board_props(g, ui)["measure"]
-    assert m["k"] == 12 and m["top"][0]["ok"] and m["hit"] > 0.99
+    assert m["k"] == 12 and m["hit"] > 0.99
+    assert any(o["ok"] and o["count"] / m["shots"] > 0.99 for o in m["outcomes"])
     assert m["key"] == "".join(map(str, g.values))
+
+    apply_action(g, ui, {"nonce": 2, "type": "measure", "k": 0}, measure=fn)
+    m = board_props(g, ui)["measure"]
+    assert len(m["outcomes"]) == 9
+    assert m["outcomes"][-1]["bits"] == "Other"
+    assert sum(o["count"] for o in m["outcomes"]) == m["shots"]
+
+
+def test_small_measurement_histogram_includes_zero_count_outcomes():
+    from qsudoku.quantum import run_grover
+    g, ui = setup()
+    for cell in p.blanks(g.puzzle.grid)[:2]:
+        g.place(cell, g.puzzle.solution[cell])
+    fn = lambda grid, k: run_grover(grid, iterations=k, backend="fast", shots=8, seed=1)
+    apply_action(g, ui, {"nonce": 1, "type": "measure", "k": 0}, measure=fn)
+    outcomes = board_props(g, ui)["measure"]["outcomes"]
+    assert [o["bits"] for o in outcomes] == [f"{x:04b}" for x in range(16)]
+    assert outcomes[1]["digits"] == "21"
+    assert any(o["count"] == 0 for o in outcomes)
+    assert sum(o["count"] for o in outcomes) == 8
 
 
 def test_new_game_request_validates_and_dedupes():
     from qsudoku.play import new_game_request
     ui = UiState()
-    assert new_game_request(ui, {"type": "new", "level": "Hard", "source": "2", "nonce": 5}) == ("Hard", "2")
-    assert new_game_request(ui, {"type": "new", "level": "Hard", "source": "2", "nonce": 5}) is None
-    assert new_game_request(ui, {"type": "new", "level": "Huge", "source": "1", "nonce": 6}) is None
-    assert new_game_request(ui, {"type": "new", "level": "Easy", "source": "9", "nonce": 7}) is None
+    assert new_game_request(ui, {"type": "new", "level": "Hard", "nonce": 5}) == "Hard"
+    assert new_game_request(ui, {"type": "new", "level": "Hard", "nonce": 5}) is None
+    assert new_game_request(ui, {"type": "new", "level": "Huge", "nonce": 6}) is None
+    assert new_game_request(ui, {"type": "new", "level": [], "nonce": 7}) is None
     assert new_game_request(ui, {"type": "digit", "nonce": 8}) is None

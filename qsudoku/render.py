@@ -82,8 +82,8 @@ def stats(items: list[tuple[str, str]]) -> str:
     return f'<div class="stats">{cells}</div>'
 
 
-def section_head(title: str, lede: str) -> str:
-    return f'<div class="sec"><h2>{esc(title)}</h2><p>{lede}</p></div>'
+def section_head(title: str) -> str:
+    return f'<div class="sec"><h2>{esc(title)}</h2></div>'
 
 
 def bench_table(rows: list[dict]) -> str:
@@ -105,7 +105,8 @@ def bench_table(rows: list[dict]) -> str:
             f'<td><div class="lbw">{bar(q, AMBER)}<span>{q}</span></div></td>'
             f'<td><div class="lbw">{bar(brute, "#AEB5CB")}<span>{brute:,.0f}</span></div></td>'
             f'<td>{100 * succ:.1f}%</td><td>{"All correct" if ok else "Mismatch"}</td></tr>')
-    return ('<table class="bench"><thead><tr><th>Level</th><th>Fillings</th><th>Backtracking tries</th>'
+    return ('<div class="bench-scroll" role="region" aria-label="Benchmark results" tabindex="0">'
+            '<table class="bench"><thead><tr><th>Level</th><th>Fillings</th><th>Backtracking tries</th>'
             '<th>Grover queries</th><th>Blind guessing (avg)</th><th>Grover success</th><th>Answers</th>'
-            f'</tr></thead><tbody>{"".join(body)}</tbody></table>'
-            '<p class="muted small">Bar lengths use a log scale.</p>')
+            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
+            '<p class="muted small">Log scale within each level.</p>')

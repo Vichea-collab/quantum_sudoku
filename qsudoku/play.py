@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .game import Game
-from .puzzle import CELLS, DIGITS, PEERS, rc
+from .puzzle import CELLS, DIGITS, LEVELS, PEERS, rc
 
 GroverFn = Callable[[tuple[int, ...]], object]          # grid -> GroverResult
 MeasureFn = Callable[[tuple[int, ...], int], object]    # (grid, rounds) -> GroverResult
@@ -22,10 +22,10 @@ class UiState:
     sel_token: int = 0            # bumped when the server moves the selection (e.g. a hint)
     note_mode: bool = False
     msg_kind: str = "info"
-    msg_text: str = "Pick a cell, then a number. You can also use the keyboard."
+    msg_text: str = "Select a cell, then enter a digit."
     last_nonce: int = -1
     game_no: int = 0              # bumped on every new game so the board resets its local state
-    measure: dict | None = None   # last "Measure on Qiskit Aer" result for Grover's view
+    measure: dict | None = None   # last measurement result for Grover's view
 
     def say(self, kind: str, text: str) -> None:
         self.msg_kind, self.msg_text = kind, text
@@ -35,19 +35,18 @@ class UiState:
         self.sel_token += 1
 
 
-def new_game_request(ui: UiState, action: dict | None) -> tuple[str, str] | None:
-    """If `action` asks for a new game (and isn't a repeat), return (level, source)."""
-    from .puzzle import LEVELS
+def new_game_request(ui: UiState, action: dict | None) -> str | None:
+    """Return the requested difficulty for a new game action with a fresh nonce."""
     if not isinstance(action, dict) or action.get("type") != "new":
         return None
     nonce = action.get("nonce")
     if not isinstance(nonce, int) or nonce == ui.last_nonce:
         return None
-    level, source = action.get("level"), action.get("source")
-    if level not in LEVELS or source not in ("1", "2", "3", "Random"):
+    level = action.get("level")
+    if not isinstance(level, str) or level not in LEVELS:
         return None
     ui.last_nonce = nonce
-    return level, source
+    return level
 
 
 def _where(i: int) -> str:
@@ -65,7 +64,6 @@ def apply_action(game: Game, ui: UiState, action: dict | None, grover: GroverFn 
         return False
     ui.last_nonce = nonce
 
-    game.wrong_cell = None        # the red "that was wrong" mark lasts until the next action
     sel = action.get("sel")
     ui.sel = sel if isinstance(sel, int) and 0 <= sel < CELLS else None
     kind = action.get("type")
@@ -75,16 +73,19 @@ def apply_action(game: Game, ui: UiState, action: dict | None, grover: GroverFn 
     elif kind == "erase":
         if ui.sel is None or not game.erase(ui.sel):
             ui.say("warn", "Select a cell you filled to erase it.")
+        else:
+            ui.say("info", "Cell cleared.")
     elif kind == "undo":
         if not game.undo():
             ui.say("warn", "Nothing to undo yet.")
+        else:
+            ui.say("info", "Undid the last move.")
     elif kind == "notes":
         ui.note_mode = not ui.note_mode
-        ui.say("info", "Notes on: numbers become pencil marks." if ui.note_mode
-               else "Notes off: numbers fill the cell.")
+        ui.say("info", "Notes on." if ui.note_mode else "Notes off.")
     elif kind == "autonotes":
         game.auto_notes()
-        ui.say("info", "Pencil marks added for every digit each empty cell can still take.")
+        ui.say("info", "Candidate notes added.")
     elif kind == "hint":
         h = game.hint(prefer=ui.sel)
         if h:
@@ -115,48 +116,54 @@ def _digit(game: Game, ui: UiState, d: int) -> None:
         return
     res = game.place(i, d)
     if res == "wrong":
-        ui.say("error", f"{d} doesn't fit in {_where(i)}. Mistake {game.mistakes} of {game.max_mistakes}.")
+        ui.say("error", f"Incorrect digit. Mistake {game.mistakes} of {game.max_mistakes}.")
     elif res == "ok":
-        ui.say("ok", f"{d} is right for {_where(i)}.")
+        ui.say("ok", "Correct.")
 
 
 def _quantum_hint(game: Game, ui: UiState, grover: GroverFn | None) -> None:
-    grid = tuple(game.values)
+    grid = game.solver_grid
     cells = [i for i, v in enumerate(grid) if v == 0]
     if game.over or not cells or grover is None:
         return
     res = grover(grid)
     if not res.solved:
-        ui.say("warn", f"Grover measured a filling that breaks a rule "
-                       f"({res.exact_probability:.1%} chance of success). Try again.")
+        ui.say("warn", "No valid filling measured. Try again.")
         return
     cell = ui.sel if ui.sel in cells else cells[0]
     game.reveal(cell, res.solution[cell])
     ui.select(cell)
-    ui.say("quantum", f"Grover searched all {res.problem.space:,} fillings of your "
-                      f"{res.problem.n_blanks} blank cells in {res.iterations} rounds and revealed "
-                      f"{_where(cell)}.")
+    ui.say("quantum", f"Grover filled {_where(cell)} in {res.iterations} rounds.")
 
 
 def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
-    grid = tuple(game.values)
+    grid = game.solver_grid
     if measure is None or not isinstance(k, int) or k < 0 or all(grid):
         return
     res = measure(grid, k)
-    mask = res.problem.solution_mask()
-    top = []
-    for x, c in res.top_outcomes[:5]:
-        top.append({"digits": "".join(map(str, res.problem.values(x))), "frac": c / res.shots,
-                    "ok": bool(mask[x])})
-    ui.measure = {"key": "".join(map(str, grid)), "k": k, "shots": res.shots, "top": top,
+    problem = res.problem
+    mask = problem.solution_mask()
+    if problem.space <= 16:
+        counts = [(x, res.counts.get(x, 0)) for x in range(problem.space)]
+    else:
+        counts = sorted(res.top_outcomes[:8])
+    outcomes = [
+        {"bits": f"{x:0{problem.n_search}b}", "digits": "".join(map(str, problem.values(x))),
+         "count": count, "ok": bool(mask[x])}
+        for x, count in counts
+    ]
+    other = res.shots - sum(count for _, count in counts)
+    if other:
+        outcomes.append({"bits": "Other", "digits": "", "count": other, "ok": False})
+    ui.measure = {"key": "".join(map(str, grid)), "k": k, "shots": res.shots, "outcomes": outcomes,
                   "hit": res.success_probability,
-                  "backend": "Qiskit Aer" if res.backend == "aer" else "the NumPy simulator"}
+                  "backend": "Qiskit Aer" if res.backend == "aer" else "NumPy"}
 
 
 def lens_props(game: Game) -> dict | None:
     """Data for Grover's view of the CURRENT board: the browser turns it into probabilities."""
     from .quantum import AER_QUBIT_LIMIT, SearchProblem, digit_counts, optimal_iterations
-    grid = tuple(game.values)
+    grid = game.solver_grid
     if all(grid):
         return None
     sp = SearchProblem.from_grid(grid)
@@ -177,20 +184,18 @@ def board_props(game: Game, ui: UiState) -> dict:
     """JSON-safe description of the play area for the board component."""
     status = game.status
     if status == "won":
-        msg = ("won", f"Solved in {game.clock()} with {game.mistakes} mistake(s) and "
-                      f"{game.hints_used} hint(s). Scroll down to see how Grover finds the same answer.")
+        msg = ("won", f"Solved in {game.clock()}.")
     elif status == "lost":
-        msg = ("lost", "Three mistakes: this game is over. Press New game to try again, "
-                       "or scroll down to see both solvers finish it.")
+        msg = ("lost", "Game over. Start a new game to try again.")
     else:
         msg = (ui.msg_kind, ui.msg_text)
-    wrong = game.wrong_cell[0] if game.wrong_cell and not game.values[game.wrong_cell[0]] else None
+    grid = game.solver_grid
     return {
         "values": list(game.values),
         "given": [game.is_given(i) for i in range(CELLS)],
         "notes": [sorted(n) for n in game.notes],
         "conflicts": sorted(game.conflicts_now()),
-        "wrong": wrong,
+        "wrong": [i for i, v in enumerate(game.values) if v and not grid[i]],
         "peers": [sorted(PEERS[i]) for i in range(CELLS)],
         "sel": ui.sel,
         "selToken": ui.sel_token,
@@ -199,7 +204,8 @@ def board_props(game: Game, ui: UiState) -> dict:
         "mistakes": game.mistakes,
         "maxMistakes": game.max_mistakes,
         "hints": game.hints_used,
-        "blanksLeft": sum(1 for v in game.values if not v),
+        "score": game.score,
+        "blanksLeft": grid.count(0),
         "totalBlanks": game.puzzle.n_blanks,
         "elapsed": round(game.elapsed, 2),
         "running": status == "playing",

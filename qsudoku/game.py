@@ -5,9 +5,12 @@ import time
 from dataclasses import dataclass, field
 
 from .classical import propagate
-from .puzzle import CELLS, DIGITS, PEERS, Puzzle, candidates, rc
+from .puzzle import CELLS, PEERS, Grid, Puzzle, candidates, rc
 
 MAX_MISTAKES = 3
+POINTS_PER_BLANK = 100
+MISTAKE_PENALTY = 50
+HINT_PENALTY = 75
 
 
 @dataclass
@@ -16,6 +19,7 @@ class Move:
     old_value: int
     old_notes: frozenset[int]
     kind: str
+    removed_peer_notes: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass
@@ -27,7 +31,6 @@ class Game:
     mistakes: int = 0
     hints_used: int = 0
     history: list[Move] = field(default_factory=list)
-    wrong_cell: tuple[int, int] | None = None     # last rejected (cell, digit) for UI feedback
     _elapsed: float = 0.0
     _running_since: float | None = None
     _now: callable = time.monotonic
@@ -57,8 +60,23 @@ class Game:
     def over(self) -> bool:
         return self.status != "playing"
 
+    @property
+    def score(self) -> int | None:
+        """Final score after a win, with a one-point penalty per elapsed second."""
+        if not self.solved:
+            return None
+        starting_points = self.puzzle.n_blanks * POINTS_PER_BLANK
+        penalties = int(self.elapsed) + self.mistakes * MISTAKE_PENALTY + self.hints_used * HINT_PENALTY
+        return max(0, starting_points - penalties)
+
+    @property
+    def solver_grid(self) -> Grid:
+        """Keep clues and correct entries, with incorrect entries treated as blanks."""
+        return tuple(value if value == answer else 0
+                     for value, answer in zip(self.values, self.puzzle.solution))
+
     def remaining(self, d: int) -> int:
-        return N_PER_DIGIT - sum(1 for v in self.values if v == d)
+        return N_PER_DIGIT - self.solver_grid.count(d)
 
     # ------------------------------------------------------------ timer ----
     def resume(self) -> None:
@@ -90,23 +108,26 @@ class Game:
             return "over"
         if self.is_given(i):
             return "given"
-        if self.values[i] == d:
-            return "same"
-        if d != self.puzzle.solution[i]:
+        correct = d == self.puzzle.solution[i]
+        if not correct:
             self.mistakes += 1
-            self.wrong_cell = (i, d)
+
+        if self.values[i] == d:
             self._finish_if_over()
-            return "wrong"
-        self.wrong_cell = None
+            return "same" if correct else "wrong"
+
         self._commit(i, d, "place")
-        return "ok"
+        return "ok" if correct else "wrong"
 
     def _commit(self, i: int, d: int, kind: str) -> None:
-        self.history.append(Move(i, self.values[i], frozenset(self.notes[i]), kind))
+        removed_notes = ()
+        if d == self.puzzle.solution[i]:
+            removed_notes = tuple((j, d) for j in PEERS[i] if d in self.notes[j])
+        self.history.append(Move(i, self.values[i], frozenset(self.notes[i]), kind, removed_notes))
         self.values[i] = d
         self.notes[i].clear()
-        for j in PEERS[i]:                    # a placed digit leaves its peers' notes
-            self.notes[j].discard(d)
+        for peer, digit in removed_notes:
+            self.notes[peer].discard(digit)
         self._finish_if_over()
 
     def toggle_note(self, i: int, d: int) -> bool:
@@ -130,23 +151,26 @@ class Game:
         m = self.history.pop()
         self.values[m.cell] = m.old_value
         self.notes[m.cell] = set(m.old_notes)
+        for peer, digit in m.removed_peer_notes:
+            self.notes[peer].add(digit)
         return True
 
     def auto_notes(self) -> None:
         """Fill every empty cell with its legal candidates."""
+        grid = self.solver_grid
         for i in range(CELLS):
             if self.values[i] == 0:
-                self.notes[i] = set(candidates(tuple(self.values), i))
+                self.notes[i] = candidates(grid, i)
 
     # ------------------------------------------------------------ hints ----
     def hint(self, prefer: int | None = None) -> tuple[int, int, str] | None:
-        """Reveal one correct digit with a reason. Prefers the selected cell if it is blank."""
+        """Reveal one correct digit with a reason, preferring the selected unsolved cell."""
         if self.over:
             return None
-        blanks_ = [i for i in range(CELLS) if self.values[i] == 0]
+        grid = self.solver_grid
+        blanks_ = [i for i, value in enumerate(grid) if value == 0]
         if not blanks_:
             return None
-        grid = tuple(self.values)
         _, moves = propagate(grid)
         pick = None
         if moves:
@@ -163,7 +187,7 @@ class Game:
 
     def reveal(self, cell: int, d: int) -> None:
         """Fill a cell with a known-correct digit (used by the quantum hint); counts as a hint."""
-        if self.over or self.is_given(cell) or self.values[cell] or d != self.puzzle.solution[cell]:
+        if self.over or self.is_given(cell) or self.values[cell] == d or d != self.puzzle.solution[cell]:
             return
         self.hints_used += 1
         self._commit(cell, d, "hint")

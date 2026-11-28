@@ -105,6 +105,31 @@ def test_unsolvable_puzzle_reports_no_solution():
     assert r.n_solutions == 0 and not r.solved
 
 
+@pytest.mark.parametrize("backend", ["fast", "aer"])
+def test_conflicting_clues_leave_no_marked_fillings(backend):
+    grid = p.parse("2..2/2341/..23/3214")
+    result = run_grover(grid, backend=backend, iterations=1, seed=2)
+    assert result.n_solutions == 0
+    assert result.success_probability == result.exact_probability == 0
+    assert not result.solved and result.solution is None and result.answer_index is None
+    assert np.allclose(statevector_probabilities(result.problem, 1), 1 / result.problem.space)
+
+
+def test_a_valid_measurement_can_be_less_frequent_than_an_invalid_one(monkeypatch):
+    q = p.PRESETS["Easy"][0]
+    problem = SearchProblem.from_grid(q.grid)
+    (valid,) = problem.solution_indices()
+    invalid = (valid + 1) % problem.space
+    counts = {invalid: 3, valid: 1}
+    monkeypatch.setattr("qsudoku.quantum._run_aer", lambda *_: counts)
+
+    result = run_grover(q.grid, backend="aer", shots=4, iterations=0)
+
+    assert result.solved and result.solution == q.solution and result.answer_index == valid
+    assert result.success_probability == 0.25
+    assert result.top_outcomes[0] == (invalid, 3)
+
+
 def test_digit_marginals_start_uniform_and_converge():
     from qsudoku.quantum import digit_marginals
     q = p.PRESETS["Easy"][0]

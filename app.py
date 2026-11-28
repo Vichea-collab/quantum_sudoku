@@ -21,7 +21,7 @@ from qsudoku.classical import solve as classical_solve
 from qsudoku.compare import benchmark
 from qsudoku.game import Game
 from qsudoku.play import UiState, apply_action, board_props, new_game_request
-from qsudoku.puzzle import LEVELS, PRESETS, new_puzzle, rc
+from qsudoku.puzzle import new_puzzle, rc
 from qsudoku.quantum import (AER_QUBIT_LIMIT, SearchProblem, circuit_stats, optimal_iterations,
                              run_grover)
 from qsudoku.runtime import run_big_stack
@@ -32,7 +32,6 @@ st.set_page_config(page_title="Quantum Sudoku", page_icon="⚛️", layout="wide
 ss = st.session_state
 board_component = components.declare_component(
     "qsudoku_board", path=str(Path(__file__).parent / "components" / "board"))
-SOURCES = ["1", "2", "3", "Random"]
 
 
 def heavy(fn, *args, **kwargs):
@@ -44,39 +43,29 @@ def heavy(fn, *args, **kwargs):
 def init_state() -> None:
     if "game" in ss:
         return
-    ss.game = Game(PRESETS["Easy"][0])
+    ss.game = Game(new_puzzle("Easy"))
     ss.ui = UiState()
-    ss.level = "Easy"
-    ss.source = "1"
-    ss.random_seed = 1
 
 
 def puzzle_key(grid: pz.Grid) -> str:
     return pz.to_string(grid)
 
 
-def start(level: str, source: str) -> None:
-    if level not in LEVELS or source not in SOURCES:
-        return
-    if source == "Random":
-        ss.random_seed += 1
-        puzzle = new_puzzle(level, seed=ss.random_seed * 7919 + list(LEVELS).index(level))
-        name = f"random {level.lower()} puzzle"
-    else:
-        puzzle = PRESETS[level][int(source) - 1]
-        name = f"{level} puzzle {source}"
+def start(level: str) -> None:
+    puzzle = new_puzzle(level)
+    while puzzle.grid == ss.game.puzzle.grid:
+        puzzle = new_puzzle(level)
     ss.game = Game(puzzle)
     ss.ui = UiState(game_no=ss.ui.game_no + 1, last_nonce=ss.ui.last_nonce)
-    ss.ui.say("info", f"New {name}: {puzzle.n_blanks} empty cells to fill.")
-    ss.level, ss.source = level, source
+    ss.ui.say("info", f"New {level} puzzle.")
 
 
 def on_board() -> None:
     """The board component sent an action (a digit, a new game, a measurement, ...)."""
     action = ss.get("board")
-    request = new_game_request(ss.ui, action)
-    if request:
-        start(*request)
+    level = new_game_request(ss.ui, action)
+    if level:
+        start(level)
         return
     apply_action(ss.game, ss.ui, action,
                  grover=lambda grid: heavy(run_grover, grid, shots=256),
@@ -150,10 +139,9 @@ iframe[title="app.qsudoku_board"]{display:block;}
 .note-lost{border-color:var(--error); background:var(--error-soft); font-weight:500;}
 
 /* ---------- sections ---------- */
-.rule{border:0; border-top:1px solid var(--line); margin:4.2rem 0 0;}
-.sec{margin:2.2rem 0 1.2rem;}
+.rule{border:0; border-top:1px solid var(--line); margin:2.4rem 0 0;}
+.sec{margin:1.2rem 0 .7rem;}
 .sec h2{font-size:1.75rem; font-weight:600; letter-spacing:-.01em; margin:0; padding:0;}
-.stApp .sec p{color:var(--ink2); margin:.45rem 0 0; max-width:44rem; line-height:1.5;}
 .panel{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:1.25rem 1.4rem;}
 .panel h3{font-size:1.1rem; font-weight:600; margin:0 0 1rem; padding:0;}
 .panel .row{display:flex; gap:1.6rem; align-items:flex-start; flex-wrap:nowrap;}
@@ -184,6 +172,7 @@ iframe[title="app.qsudoku_board"]{display:block;}
 .circuit.wide img{max-height:none; width:100%; min-width:900px;}
 .inline-stats .stats{flex-direction:row; gap:3rem;} .inline-stats .stats .v{font-size:1.45rem;}
 
+.bench-scroll{max-width:100%; overflow-x:auto;}
 table.bench{width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;}
 table.bench th, table.bench td{padding:.6rem .7rem; text-align:left; border-bottom:1px solid var(--line); font-size:.95rem;}
 table.bench thead th{font-weight:500; color:var(--ink2); font-size:.85rem;}
@@ -204,7 +193,7 @@ def play_area() -> None:
     g: Game = ss.game
     g.resume()
     props = board_props(g, ss.ui)
-    props.update(level=ss.level, source=ss.source)
+    props["level"] = g.puzzle.level
     board_component(props=props, key="board", on_change=on_board, default=None)
 
 
@@ -212,26 +201,20 @@ def solve_section() -> None:
     grid = ss.game.puzzle.grid
     st.markdown('<hr class="rule">', unsafe_allow_html=True)
     head, opts = st.columns([5, 1.3], vertical_alignment="bottom")
-    head.markdown(R.section_head(
-        "Solve it both ways",
-        "The same puzzle, the same rules, two very different searches. Backtracking tries digits cell by "
-        "cell and steps back at dead ends. Grover's search holds every filling at once and boosts the "
-        "ones that obey the rules."), unsafe_allow_html=True)
+    head.markdown(R.section_head("Solver comparison"), unsafe_allow_html=True)
     with opts.popover("Settings", use_container_width=True):
-        cpr = st.toggle("Backtracking: fill rule-decided cells first", value=False)
-        gpr = st.toggle("Grover: fill rule-decided cells first", value=False,
-                        help="On a 4×4 grid this usually leaves nothing for Grover to search.")
+        cpr = st.toggle("Prune before backtracking", value=False,
+                        help="Fill cells that the rules determine before searching.")
+        gpr = st.toggle("Prune before Grover", value=False,
+                        help="Fill cells the rules determine. This often solves the board.")
         shots = st.select_slider("Grover shots", [256, 512, 1024, 2048, 4096], value=1024)
         n_q = SearchProblem.from_grid(grid, gpr).n_qubits
         if n_q <= AER_QUBIT_LIMIT:
             backend = st.radio("Grover simulator", ["auto", "aer", "fast"], horizontal=True,
-                               help="aer runs the real circuit gate by gate on Qiskit Aer. fast simulates "
-                                    "the same maths with NumPy. auto picks aer here.")
+                               help="Aer simulates circuit gates. Fast simulates amplitudes with NumPy.")
         else:
             backend = "fast"
-            st.caption(f"This puzzle's circuit needs {n_q} qubits, so Grover runs on the exact NumPy "
-                       f"simulator. The gate-level Aer run is offered up to {AER_QUBIT_LIMIT} qubits "
-                       "(Easy); Medium took about 45 minutes and Hard does not fit in memory.")
+            st.caption(f"NumPy selected for this {n_q}-qubit circuit.")
 
     with st.spinner("Solving…"):
         cl, gr = solve_both(grid, cpr, gpr, shots, backend)
@@ -255,31 +238,26 @@ def solve_section() -> None:
                         "NumPy (exact)" if gr.backend == "fast" else "none needed")])
             + "</div></div>", unsafe_allow_html=True)
 
-    blind = (sp.space + 1) / (sp.n_solutions + 1) if sp.n_solutions else sp.space
     effort = ""
     if sp.n_blanks:
-        effort = R.effort_bars([("Backtracking", cl.tries, "digits tried", R.QUBIT),
-                                ("Grover", gr.oracle_queries, "oracle queries", R.AMBER),
-                                ("Blind guessing", blind, "guesses on average", "#AEB5CB")])
+        blind = (sp.space + 1) / (sp.n_solutions + 1) if sp.n_solutions else sp.space
+        effort = ('<div><h3>Search effort</h3>'
+                  + R.effort_bars([("Backtracking", cl.tries, "digits tried", R.QUBIT),
+                                   ("Grover", gr.oracle_queries, "oracle queries", R.AMBER),
+                                   ("Blind guessing", blind, "guesses on average", "#AEB5CB")])
+                  + "</div>")
     st.markdown(
-        '<div class="panel duo" style="margin-top:1rem">'
-        '<div><h3>Chance of the right answer</h3>'
+        f'<div class="panel{" duo" if effort else ""}" style="margin-top:1rem">'
+        '<div><h3>Success rate</h3>'
         + R.solver_bars([("Backtracking", 1.0 if cl.solved else 0.0, R.QUBIT),
                          ("Grover", gr.success_probability, R.AMBER)])
-        + '</div><div><h3>Steps to find it</h3>' + effort + "</div></div>",
+        + "</div>" + effort + "</div>",
         unsafe_allow_html=True)
-    if sp.n_blanks:
-        st.markdown(R.note("info",
-            f"Backtracking wins here because it uses the rules to cut dead branches. Grover's oracle only answers "
-            f"“valid or not”, so the fair rival is blind guessing: about <b>{blind:,.0f}</b> guesses against "
-            f"Grover's <b>{gr.oracle_queries}</b> queries. That square-root gap is the quantum advantage, and it "
-            f"grows with the puzzle."), unsafe_allow_html=True)
     for n in gr.notes:
         st.markdown(R.note("warn", R.esc(n)), unsafe_allow_html=True)
-    st.write("")
 
     if cl.trace:
-        with st.expander("Replay backtracking step by step"):
+        with st.expander("Replay backtracking"):
             n = len(cl.trace)
             step = st.slider("Step", 0, n, min(n, 1), key=f"replay_{puzzle_key(grid)}_{cpr}")
             g_now, text = replay(grid, cl.trace, step)
@@ -312,40 +290,29 @@ def circuit_section() -> None:
     st.markdown('<hr class="rule">', unsafe_allow_html=True)
     sp = SearchProblem.from_grid(grid)
     k = optimal_iterations(sp.space, max(sp.n_solutions, 1))
-    st.markdown(R.section_head(
-        "The circuit behind it",
-        f"This is the Grover circuit for this puzzle, built in Qiskit. Hadamards spread the {sp.n_search} "
-        f"search qubits over every filling. The oracle (magenta) marks fillings that obey the rules, and "
-        f"the diffuser (navy) boosts them. The pair repeats {k} times, then the search qubits are "
-        f"measured (amber)."), unsafe_allow_html=True)
-    expand = st.toggle("Show inside the oracle", value=False,
-                       help="Each rule gets a helper qubit. CX gates compare two cells, a multi-controlled X "
-                            "raises the helper when the rule is broken, a Z flips the sign when no helper is "
-                            "raised, and the checks are undone.")
+    st.markdown(R.section_head("Grover circuit"), unsafe_allow_html=True)
+    expand = st.toggle("Show oracle gates", value=False,
+                       help="The oracle marks valid fillings, then resets the helper qubits.")
     png = base64.b64encode(circuit_png(grid, expand)).decode()
     st.markdown(f'<div class="circuit{" wide" if expand else ""}"><img alt="Grover circuit diagram" '
                 f'src="data:image/png;base64,{png}"></div>',
                 unsafe_allow_html=True)
+    if not expand:
+        st.caption(f"One round shown. The full circuit uses {k}.")
     s = cost_at(grid, max(k, 1))
     st.markdown(
-        '<div class="panel inline-stats" style="margin-top:1rem"><h3>What it would cost on real hardware</h3>'
+        f'<div class="panel inline-stats" style="margin-top:1rem"><h3>Estimates for {k} rounds</h3>'
         + R.stats([("Qubits", f"{sp.n_qubits}"),
                    ("Two-qubit gates", f"{s.total_cx:,}"),
                    ("Circuit depth", f"{s.total_depth:,}")])
-        + '<p class="muted" style="margin:.8rem 0 0">Qiskit breaks the big multi-controlled gates into H, T '
-          'and CX gates. Today\'s hardware makes roughly one error per thousand two-qubit gates, so a circuit '
-          'this deep would return noise. That is why this app simulates it.</p></div>',
+        + "</div>",
         unsafe_allow_html=True)
 
 
 def levels_section() -> None:
     st.markdown('<hr class="rule">', unsafe_allow_html=True)
     head, opts = st.columns([5, 1.3], vertical_alignment="bottom")
-    head.markdown(R.section_head(
-        "Across all three levels",
-        "A batch of random puzzles at each level, solved both ways. Backtracking stays small because it uses "
-        "the rules. Grover grows with the square root of the number of fillings, far below blind guessing."),
-        unsafe_allow_html=True)
+    head.markdown(R.section_head("Solver benchmark"), unsafe_allow_html=True)
     n = opts.select_slider("Puzzles per level", [3, 5, 10], value=5)
     with st.spinner("Solving puzzles…"):
         st.markdown(R.bench_table(bench_rows(n)), unsafe_allow_html=True)

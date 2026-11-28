@@ -1,3 +1,5 @@
+import pytest
+
 from qsudoku import puzzle as p
 from qsudoku.game import Game
 
@@ -21,13 +23,34 @@ def test_correct_entry_and_win():
     assert g.solved and g.status == "won"
 
 
+@pytest.mark.parametrize(("elapsed", "expected_score"), [(35.7, 640), (900, 0)])
+def test_win_score_accounts_for_time_mistakes_and_hints(elapsed, expected_score):
+    now = [0]
+    g = make("Hard", clock=lambda: now[0])
+    cell = first_blank(g)
+    wrong = next(d for d in p.DIGITS if d != g.puzzle.solution[cell])
+    assert g.place(cell, wrong) == "wrong"
+    assert g.hint(prefer=cell) is not None
+    assert g.score is None
+
+    now[0] = elapsed
+    for i in p.blanks(g.puzzle.grid):
+        g.place(i, g.puzzle.solution[i])
+    assert g.status == "won" and g.score == expected_score
+
+    now[0] += 60
+    assert g.score == expected_score
+
+
 def test_wrong_entry_counts_mistake_and_three_loses():
     g = make()
     i = first_blank(g)
     wrong = next(d for d in (1, 2, 3, 4) if d != g.puzzle.solution[i])
-    assert g.place(i, wrong) == "wrong" and g.mistakes == 1 and g.values[i] == 0
+    assert g.place(i, wrong) == "wrong" and g.mistakes == 1 and g.values[i] == wrong
+    assert g.solver_grid[i] == 0
     g.place(i, wrong); g.place(i, wrong)
     assert g.lost and g.place(i, g.puzzle.solution[i]) == "over"
+    assert g.score is None
 
 
 def test_givens_are_locked():
@@ -42,9 +65,12 @@ def test_notes_toggle_and_clear_peers_on_place():
     d = g.puzzle.solution[i]
     peer = next(j for j in p.PEERS[i] if g.values[j] == 0)
     g.toggle_note(peer, d)
-    assert d in g.notes[peer]
+    other_digit = next(value for value in p.DIGITS if value != d)
+    g.toggle_note(peer, other_digit)
     g.place(i, d)
-    assert d not in g.notes[peer]
+    assert g.notes[peer] == {other_digit}
+    assert g.undo()
+    assert g.values[i] == 0 and g.notes[peer] == {d, other_digit}
 
 
 def test_undo_restores_value_and_notes():
@@ -57,6 +83,21 @@ def test_undo_restores_value_and_notes():
     assert not g.undo()
 
 
+def test_erase_and_undo_work_for_incorrect_entries():
+    g = make("Easy")
+    i = first_blank(g)
+    correct = g.puzzle.solution[i]
+    wrong = next(d for d in p.DIGITS if d != correct)
+    peer = next(j for j in p.PEERS[i] if g.values[j] == 0)
+    g.toggle_note(peer, wrong)
+    g.place(i, wrong)
+    assert g.notes[peer] == {wrong}
+    assert g.erase(i) and g.values[i] == 0
+    assert g.undo() and g.values[i] == wrong
+    assert g.undo() and g.values[i] == 0
+    assert g.mistakes == 1
+
+
 def test_hint_gives_correct_digit_with_reason_and_counts():
     g = make("Hard")
     cell, d, why = g.hint()
@@ -67,8 +108,10 @@ def test_hint_gives_correct_digit_with_reason_and_counts():
 def test_hint_prefers_selected_cell():
     g = make("Easy")
     target = [i for i, v in enumerate(g.values) if v == 0][-1]
+    wrong = next(d for d in p.DIGITS if d != g.puzzle.solution[target])
+    assert g.place(target, wrong) == "wrong"
     cell, _, _ = g.hint(prefer=target)
-    assert cell == target
+    assert cell == target and g.values[cell] == g.puzzle.solution[cell]
 
 
 def test_auto_notes_contain_solution_digit():

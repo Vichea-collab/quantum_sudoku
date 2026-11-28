@@ -7,18 +7,18 @@ A playable 4×4 Sudoku with two solvers that attack the same puzzle: a **classic
 On a new machine (Python 3.13):
 
 ```bash
-python3 -m venv .venv
+python3.13 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-In this folder the existing environment lives one level up, so the commands below use `../.venv`.
-
 ## Run it
 
+Run these commands from the project root.
+
 ```bash
-../.venv/bin/streamlit run app.py        # the app
-../.venv/bin/jupyter lab notebooks/      # the notebook (Quantum_Sudoku.ipynb)
-../.venv/bin/python -m pytest -q tests   # 53 tests
+.venv/bin/streamlit run app.py        # the app
+.venv/bin/jupyter lab notebooks/      # the notebook (Quantum_Sudoku.ipynb)
+.venv/bin/python -m pytest -q tests   # the test suite
 ```
 
 ## The app (one page)
@@ -27,16 +27,18 @@ Everything follows the puzzle you are playing.
 
 **At the top: one board, two views.**
 
-- **Your board.** Pick a level (Easy 4 / Medium 6 / Hard 8 empty cells) and a puzzle (3 presets or Random). Play with the mouse or the keyboard: arrows move, 1–4 fill, N notes, Backspace erase, Z undo, H hint. Notes show as a 2×2 grid. Hints explain *why*. **Quantum hint** runs Grover on your current board and reveals a cell. Three mistakes allowed; the board lights up when you win.
-- **Grover's view** (press G). The same board, drawn as pencil marks whose size follows how likely each digit is after *k* rounds of Grover's search on **your current board**. Drag the rounds slider, click the curve, or press ▶ to watch the right digits grow from 25% to almost 100% (and fade again if you go past the best number of rounds). **Measure** runs the real circuit on Qiskit Aer (Easy) or the NumPy simulator and shows the measured outcomes. Scrubbing is instant because Grover's state only ever holds two amplitudes, so every round has a closed-form answer (tested against the full simulation).
+- **Your board.** The app starts with a random Easy puzzle. Choose Easy, Medium, or Hard for a puzzle with 4, 6, or 8 empty cells. **New game** draws another puzzle at the current level. Play with the mouse or the keyboard: arrows move, 1–4 fill, N notes, Backspace erase, Z undo, H hint. Notes show as a 2×2 grid. Hints explain *why*. **Quantum hint** runs Grover on your current board and reveals a cell. Three mistakes allowed; the board lights up when you win.
+
+  Win scores start at 100 points per blank. The final score deducts one point per second, 50 per mistake, and 75 per hint, down to zero.
+- **Grover's view** (press G). The same board, drawn as pencil marks whose size follows how likely each digit is after *k* rounds of Grover's search on **your current board**. Drag the rounds slider, click the curve, or press ▶ to watch the right digits grow from 25% to almost 100% (and fade again if you go past the best number of rounds). **Measure** shows a vertical histogram of sampled bitstrings from Qiskit Aer or NumPy, with a choice of shot counts or percentages. Large searches show the eight most frequent bitstrings and group the rest under Other. Scrubbing is instant because Grover's state only ever holds two amplitudes, so every round has a closed-form answer (tested against the full simulation).
 
 **Below, computed automatically:**
 
 | Section | What it shows |
 |---|---|
-| **Solve it both ways** | Backtracking and Grover on the same puzzle: both answers, digits tried vs oracle queries vs blind guessing, success probability, and a step-by-step replay of the backtracking. Settings for pruning, shots and simulator (gate-level Aer only offered when the circuit fits, i.e. Easy). |
-| **The circuit behind it** | The Qiskit circuit (H, Oracle, Diffuser, measure), a toggle to open the oracle, and what it would cost on real hardware. |
-| **Across all three levels** | A batch of random puzzles per level solved both ways. |
+| **Solver comparison** | Backtracking and Grover on the same puzzle, with answers, search effort, success rates, and a backtracking replay. Settings cover pruning, shots, and simulator. |
+| **Grover circuit** | Qiskit diagram, oracle gates, and circuit estimates. |
+| **Solver benchmark** | A batch of random puzzles per level solved both ways. |
 
 Design: IBM Plex Sans (Qiskit's typeface), the colours from the proposal slides (navy, qubit blue, measurement amber, oracle magenta), HTML/SVG charts that match the page, and a layout that works down to phone width.
 
@@ -58,7 +60,7 @@ Gate-level Aer on Medium took about **45 minutes** on the development machine an
 
 ## What the numbers say (honestly)
 
-Backtracking solves these 4×4 puzzles in ~10–30 tries because it uses the rules to prune; Grover's oracle is a black box. Grover's advantage is against *unstructured* search: about √N queries instead of N/2 (201 vs ~32,768 on Hard). Both solvers are always correct. The notebook (§12) and the Solve and Compare page show both comparisons side by side, and §13 shows how quickly noise destroys the result on real hardware.
+Backtracking solves these 4×4 puzzles in roughly 10–30 tries by pruning branches that break the rules. Grover's query advantage applies to unstructured search (201 oracle queries versus about 32,768 guesses on Hard). Grover returns a solution when at least one shot measures a valid filling. The app's solver comparison and notebook §12 show both approaches, and notebook §13 simulates how gate noise affects the result.
 
 ## Layout
 

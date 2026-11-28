@@ -25,7 +25,7 @@ from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister, transpile
 
 from .classical import propagate
 from .runtime import run_big_stack
-from .puzzle import PEERS, Grid, blanks, is_solved
+from .puzzle import PEERS, Grid, blanks, is_consistent, is_solved
 
 AER_QUBIT_LIMIT = 18       # gate-level Aer: seconds at <=18 qubits (Easy); Medium (23+) took ~45 min
 AER_MAX_QUBITS = 30         # 2^30 amplitudes = 16 GB: beyond this Aer cannot hold the state
@@ -101,6 +101,8 @@ class SearchProblem:
     @lru_cache(maxsize=None)
     def solution_mask(self) -> np.ndarray:
         """Boolean array over all 4^k assignments: True where every rule holds."""
+        if not is_consistent(self.grid):
+            return np.zeros(self.space, dtype=bool)
         xs = np.arange(self.space, dtype=np.int64)
         vals = [((xs >> (2 * i)) & 3) + 1 for i in range(self.n_blanks)]
         ok = np.ones(self.space, dtype=bool)
@@ -173,6 +175,8 @@ def build_oracle(problem: SearchProblem) -> QuantumCircuit:
     """Phase oracle: -1 on assignments that satisfy every rule (flags are uncomputed)."""
     s, f, regs = _registers(problem)
     qc = QuantumCircuit(*regs, name="Oracle")
+    if not is_consistent(problem.grid):
+        return qc                         # clues already conflict, so no filling gets marked
     if f is None:                         # no rules -> everything is a solution
         return qc
 
@@ -372,6 +376,8 @@ def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: s
     backend: "auto" (Aer if the circuit fits `aer_limit` qubits, else fast), "aer" or "fast".
     iterations: override the optimal number of Grover rounds (for the over-rotation demo).
     """
+    if shots <= 0:
+        raise ValueError("shots must be positive")
     t0 = time.perf_counter()
     problem = SearchProblem.from_grid(grid, prune=prune)
     notes: list[str] = []
@@ -379,10 +385,15 @@ def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: s
 
     if problem.n_blanks == 0:
         ok = is_solved(problem.grid)
-        return GroverResult(problem, ok, problem.grid if ok else None, 0, {0: shots}, shots, 0, 0,
+        if not ok:
+            notes.append("This puzzle has no solution.")
+        elif problem.prefilled:
+            notes.append("Classical pruning already decided every cell: no quantum search needed.")
+        else:
+            notes.append("The puzzle is already complete: no quantum search needed.")
+        return GroverResult(problem, ok, problem.grid if ok else None, 0 if ok else None, {0: shots}, shots, 0, 0,
                             1.0 if ok else 0.0, 1.0 if ok else 0.0, "trivial",
-                            time.perf_counter() - t0, 1 if ok else 0,
-                            ["Classical pruning already decided every cell: no quantum search needed."])
+                            time.perf_counter() - t0, M, notes)
     if M == 0:
         notes.append("This puzzle has no solution.")
 
@@ -410,9 +421,10 @@ def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: s
         exact = float(probs[problem.solution_mask()].sum())
 
     mask = problem.solution_mask()
-    hits = sum(c for x, c in counts.items() if mask[x])
-    best = max(counts, key=counts.get)
-    sol = problem.to_grid(best)
-    return GroverResult(problem, bool(mask[best]) and is_solved(sol), sol if mask[best] else None, best,
+    valid_counts = {x: c for x, c in counts.items() if mask[x]}
+    hits = sum(valid_counts.values())
+    best = max(valid_counts, key=valid_counts.get, default=None)
+    sol = problem.to_grid(best) if best is not None else None
+    return GroverResult(problem, sol is not None, sol, best,
                         counts, shots, k, k, hits / shots, exact, backend,
                         time.perf_counter() - t0, M, notes)

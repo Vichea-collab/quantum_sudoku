@@ -28,7 +28,6 @@
   .brand{display:flex; align-items:center; gap:.75rem;}
   .brand svg{flex:none;}
   .brand h1{font-size:1.65rem; font-weight:700; letter-spacing:-.02em; margin:0; line-height:1.1;}
-  .brand p{margin:.15rem 0 0; color:var(--ink2); font-size:.95rem;}
   .pickers{display:flex; align-items:center; gap:.8rem; flex-wrap:wrap;}
   .seg{display:inline-flex; background:var(--track); border-radius:12px; padding:3px; gap:2px;}
   .seg button{border:0; background:transparent; border-radius:9px; padding:.45rem .85rem; font-weight:500;
@@ -42,11 +41,10 @@
   /* ---------------- stage ---------------- */
   .stage{display:grid; grid-template-columns:minmax(0,460px) minmax(0,1fr); gap:3.5rem; align-items:start;}
   @media (max-width:820px){ .stage{grid-template-columns:minmax(0,1fr); gap:1.8rem;} }
-  .lensbar{display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.9rem;}
+  .lensbar{margin-bottom:.9rem;}
   .lensbar .seg button{padding:.5rem 1rem;}
   .lens-dot{display:inline-block; width:.5rem; height:.5rem; border-radius:50%; background:var(--oracle);
     margin-right:.45rem; vertical-align:1px;}
-  .lensbar .hint{font-size:.85rem; color:var(--ink3);}
 
   /* ---------------- board ---------------- */
   .board{display:grid; grid-template-columns:repeat(4,1fr); aspect-ratio:1; width:100%;
@@ -74,8 +72,9 @@
   .board.play .cell.peer{background:var(--peer);} .board.play .cell.peer.given{background:#E2E7F5;}
   .board.play .cell.same{background:var(--same);}
   .board.play .cell.sel{background:var(--qubit);} .board.play .cell.sel .val, .board.play .cell.sel .pm span{color:#fff;}
-  .board.play .cell.bad .val{color:var(--error);}
   .board.play .cell.wrong{background:var(--error-soft);}
+  .board.play .cell.wrong .val{color:#AB2834;}
+  .board.play .cell.wrong.sel{box-shadow:inset 0 0 0 3px var(--error);}
   .board.play .cell:focus-visible{outline:none; box-shadow:inset 0 0 0 3px var(--amber);}
 
   /* grover lens */
@@ -131,12 +130,14 @@
   .note.error{border-color:var(--error); background:var(--error-soft);}
   .note.quantum{border-color:var(--oracle);}
   .note.won{border-color:var(--ok); font-weight:500;} .note.lost{border-color:var(--error); background:var(--error-soft); font-weight:500;}
-  .keys{margin:.9rem 0 0; font-size:.8rem; color:var(--ink3); line-height:1.7;}
+  .win-score:not([hidden]){display:block; margin-bottom:.25rem; font-size:1.35rem; font-variant-numeric:tabular-nums;}
+  .keys{margin:.9rem 0 0; font-size:.8rem; color:var(--ink2); line-height:1.7;}
+  .keys summary{cursor:pointer;}
+  .keys p{margin:.35rem 0 0;}
   kbd{font:inherit; font-size:.75rem; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px;
     padding:0 .3rem; background:var(--surface); color:var(--ink2);}
 
   /* grover panel */
-  .lede{margin:0 0 1.2rem; color:var(--ink2); line-height:1.5; max-width:34rem;}
   .scrub{display:flex; align-items:center; gap:.9rem;}
   .playbtn{flex:none; width:2.9rem; height:2.9rem; border-radius:50%; border:0; background:var(--ink); color:#fff;
     display:flex; align-items:center; justify-content:center;}
@@ -160,18 +161,31 @@
     border-radius:12px; padding:.6rem 1rem; font-weight:600;}
   .mbtn:hover:not(:disabled){border-color:var(--qubit); color:var(--qubit);}
   .mbtn:disabled{opacity:.55; cursor:default;}
-  .mres{margin-top:.9rem;}
+  .mres{margin:.9rem 0 0; padding:.9rem; background:var(--surface); border:1px solid var(--line); border-radius:12px;}
   .mres p{margin:0 0 .55rem; font-size:.92rem; color:var(--ink2); line-height:1.45;}
-  .orow{display:grid; grid-template-columns:4.6rem 1fr 3.4rem; align-items:center; gap:.7rem; margin:.35rem 0;}
-  .otrack{height:.75rem; background:#EDF0F6; border-radius:999px; overflow:hidden;}
-  .otrack i{display:block; height:100%; border-radius:999px;}
-  .oval{text-align:right; font-variant-numeric:tabular-nums; color:var(--ink2); font-size:.9rem;}
+  .hist-head{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.35rem .75rem; margin-bottom:.35rem;}
+  .hist-head h3{margin:0; font-size:1rem;}
+  .hist-scale{display:inline-flex; align-items:center; gap:.35rem; font-size:.83rem; color:var(--ink2); cursor:pointer;}
+  .hist-scale input{margin:0; accent-color:var(--qubit);}
+  .hist-plot{--plot-height:10rem; display:grid; grid-template-columns:auto minmax(0,1fr); gap:.45rem; padding-top:.4rem;}
+  .hist-axis{position:relative; min-width:2.1rem; height:var(--plot-height); color:var(--ink2);
+    font-size:.71rem; line-height:1; font-variant-numeric:tabular-nums;}
+  .hist-axis span{position:absolute; right:0; transform:translateY(-50%);}
+  .hist-scroll{overflow-x:auto; padding-bottom:.25rem;}
+  .hist-grid{display:grid; grid-template-columns:repeat(var(--columns), minmax(0,1fr)); font-size:.69rem;
+    min-width:calc(var(--columns) * (var(--label-width) + .35rem));
+    background:repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%) left top / 100% var(--plot-height) no-repeat;}
+  .hist-col{text-align:center;}
+  .hist-slot{display:flex; align-items:flex-end; justify-content:center; height:var(--plot-height); border-bottom:1px solid var(--line);}
+  .hist-bar{width:min(68%,2.75rem); background:var(--qubit); border-radius:4px 4px 0 0;}
+  .hist-bar.valid{background:var(--amber);} .hist-bar.other{background:var(--ink3);}
+  .hist-label{display:block; padding-top:.35rem; color:var(--ink2); white-space:nowrap;}
+  .hist-legend{margin-top:.4rem; color:var(--ink2); font-size:.75rem;}
   .empty-lens{padding:2rem 0; color:var(--ink2);}
 
   @media (max-width:520px){
     .stats{grid-template-columns:repeat(2, auto); gap:.6rem 2rem;}
     .key{height:4rem;} .tools{grid-template-columns:repeat(2,1fr);}
-    .lensbar .hint{display:none;}
   }
   @media (prefers-reduced-motion: reduce){
     *{transition:none !important;} .board.won .cell{animation:none;}
@@ -188,15 +202,11 @@
       <rect x="8" y="20.5" width="9.5" height="9.5" rx="2" fill="#3E5BDB"/>
       <rect x="20.5" y="20.5" width="9.5" height="9.5" rx="2" fill="#E08A2E"/>
     </svg>
-    <div>
-      <h1>Quantum Sudoku</h1>
-      <p>Solve it yourself, then switch to Grover's view to watch a quantum search find the same answer.</p>
-    </div>
+    <h1>Quantum Sudoku</h1>
   </div>
   <nav class="pickers" aria-label="Choose a puzzle">
     <div class="seg" role="radiogroup" aria-label="Level" id="levels"></div>
-    <div class="seg" role="radiogroup" aria-label="Puzzle" id="sources"></div>
-    <button class="btn-primary" id="newgame" title="Restart this puzzle, or draw a new random one">New game</button>
+    <button class="btn-primary" id="newgame" title="Generate a random puzzle at this level">New game</button>
   </nav>
 </header>
 
@@ -207,7 +217,6 @@
         <button role="tab" id="lens-play" aria-selected="true">Your board</button>
         <button role="tab" id="lens-grover" aria-selected="false"><span class="lens-dot" aria-hidden="true"></span>Grover's view</button>
       </div>
-      <span class="hint">Press <kbd>G</kbd> to switch</span>
     </div>
     <div class="board play" id="board" role="grid" aria-label="Sudoku board, 4 by 4"></div>
   </section>
@@ -242,15 +251,21 @@
     <button class="qbtn" id="t-qhint" title="Run Grover's search on your board and reveal one cell">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="1.8" fill="currentColor"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-60 12 12)"/></svg>
       <span id="qhint-label">Quantum hint</span></button>
-    <div class="note" id="msg" role="status" aria-live="polite"></div>
-    <p class="keys">Keyboard: <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> move, <kbd>1</kbd>–<kbd>4</kbd> fill,
-      <kbd>N</kbd> notes, <kbd>Backspace</kbd> erase, <kbd>Z</kbd> undo, <kbd>H</kbd> hint.</p>
+    <div class="note" id="msg" role="status" aria-live="polite">
+      <strong id="win-score" class="win-score" hidden></strong>
+      <span id="msg-text"></span>
+    </div>
+    <details class="keys">
+      <summary>Keyboard shortcuts</summary>
+      <p><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> move, <kbd>1</kbd>–<kbd>4</kbd> fill,
+        <kbd>N</kbd> notes, <kbd>Backspace</kbd> erase, <kbd>Z</kbd> undo, <kbd>H</kbd> hint,
+        <kbd>G</kbd> switch view.</p>
+    </details>
   </aside>
 
   <!-- grover lens -->
   <aside class="panel" id="panel-grover" aria-label="Grover's search" hidden>
     <div id="g-body">
-      <p class="lede" id="g-lede"></p>
       <div class="scrub">
         <button class="playbtn" id="g-play" aria-label="Play the rounds from 0 to the best number">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" id="g-play-icon"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
@@ -259,20 +274,36 @@
         <div class="kread"><b id="g-kval">0</b> rounds</div>
       </div>
       <div class="stats gstats">
-        <div><span class="k">Chance of measuring the answer</span><span class="v" id="g-p">0%</span></div>
-        <div><span class="k">Best number of rounds</span><span class="v" id="g-best">0</span></div>
-        <div><span class="k">Fillings searched at once</span><span class="v" id="g-n">0</span></div>
+        <div><span class="k">Success probability</span><span class="v" id="g-p">0%</span></div>
+        <div><span class="k">Optimal rounds</span><span class="v" id="g-best">0</span></div>
+        <div><span class="k">Candidate fillings</span><span class="v" id="g-n">0</span></div>
         <div><span class="k">Qubits</span><span class="v" id="g-q">0</span></div>
       </div>
       <svg class="curve" id="g-curve" viewBox="0 0 560 190" role="img" aria-label="Success probability by number of rounds"></svg>
       <div class="measure">
         <button class="mbtn" id="g-measure"></button>
-        <div class="mres" id="g-mres"></div>
+        <figure class="mres" id="g-mres" aria-labelledby="g-hist-title" hidden>
+          <div class="hist-head">
+            <h3 id="g-hist-title">Measurement histogram</h3>
+            <label class="hist-scale"><input type="checkbox" id="g-hist-percent"> Percent</label>
+          </div>
+          <p id="g-hist-summary" role="status"></p>
+          <div class="hist-plot">
+            <div class="hist-axis" id="g-hist-axis" aria-hidden="true"></div>
+            <div class="hist-scroll" id="g-hist-scroll" role="region" aria-label="Measured bitstrings" tabindex="0">
+              <div class="hist-grid ket" id="g-hist-grid"></div>
+            </div>
+          </div>
+          <figcaption class="hist-legend">Amber marks valid fillings.</figcaption>
+        </figure>
       </div>
-      <p class="keys">Keyboard: <kbd>←</kbd><kbd>→</kbd> one round, <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> ten rounds,
-        <kbd>Space</kbd> play, <kbd>M</kbd> measure, <kbd>G</kbd> back to your board.</p>
+      <details class="keys">
+        <summary>Keyboard shortcuts</summary>
+        <p><kbd>←</kbd><kbd>→</kbd> one round, <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> ten rounds,
+          <kbd>Space</kbd> play, <kbd>M</kbd> measure, <kbd>G</kbd> switch view.</p>
+      </details>
     </div>
-    <div class="empty-lens" id="g-empty" hidden>The board is full, so there is nothing left for Grover to search. Start a new game to try again.</div>
+    <div class="empty-lens" id="g-empty" hidden>Puzzle solved. Start a new game to run Grover again.</div>
   </aside>
 </main>
 
@@ -280,7 +311,13 @@
 (() => {
   // ---------- Streamlit component protocol (no build step) ----------
   const send = (type, data) => window.parent.postMessage(Object.assign({isStreamlitMessage: true, type}, data), "*");
-  const setHeight = () => send("streamlit:setFrameHeight", {height: Math.ceil(document.documentElement.scrollHeight) + 4});
+  let lastHeight;
+  function setHeight() {
+    const height = Math.ceil(document.body.getBoundingClientRect().height) + 4;
+    if (height === lastHeight) return;
+    lastHeight = height;
+    send("streamlit:setFrameHeight", {height});
+  }
   let nonce = Date.now() % 1e9;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -291,19 +328,19 @@
 
   const $ = id => document.getElementById(id);
   const boardEl = $("board"), pad = $("pad");
-  const LEVELS = ["Easy", "Medium", "Hard"], SOURCES = ["1", "2", "3", "Random"];
+  const LEVELS = ["Easy", "Medium", "Hard"];
 
   // ---------- static structure ----------
-  function segment(el, values, label, onPick) {
-    return values.map(v => {
-      const b = document.createElement("button");
-      b.setAttribute("role", "radio"); b.textContent = v; b.setAttribute("aria-label", `${label} ${v}`);
-      b.addEventListener("click", () => onPick(v)); el.appendChild(b); return b;
-    });
-  }
-  const levelBtns = segment($("levels"), LEVELS, "Level", v => act("new", {level: v, source: P.source}));
-  const sourceBtns = segment($("sources"), SOURCES, "Puzzle", v => act("new", {level: P.level, source: v}));
-  $("newgame").onclick = () => act("new", {level: P.level, source: P.source});
+  const levelBtns = LEVELS.map(level => {
+    const b = document.createElement("button");
+    b.setAttribute("role", "radio");
+    b.textContent = level;
+    b.setAttribute("aria-label", `Level ${level}`);
+    b.addEventListener("click", () => { if (P && P.level !== level) act("new", {level}); });
+    $("levels").appendChild(b);
+    return b;
+  });
+  $("newgame").onclick = () => { if (P) act("new", {level: P.level}); };
 
   const cells = [];
   for (let i = 0; i < 16; i++) {
@@ -335,6 +372,7 @@
   $("g-k").addEventListener("input", e => { stop(); setK(Number(e.target.value)); });
   $("g-play").onclick = () => anim ? stop() : play();
   $("g-measure").onclick = () => measure();
+  $("g-hist-percent").onchange = drawMeasurement;
 
   // ---------- actions ----------
   function act(type, extra) {
@@ -345,7 +383,7 @@
   function measure() { if (!P || !P.lens || busyM) return; busyM = true; drawGrover(); act("measure", {k}); }
   function select(i, focus) {
     if (!P) return;
-    sel = (sel === i && !focus) ? null : i;
+    sel = i;
     drawBoard();
     if (focus && sel !== null) cells[sel].b.focus();
   }
@@ -391,7 +429,6 @@
 
   function drawBar() {
     levelBtns.forEach(b => b.setAttribute("aria-checked", b.textContent === P.level ? "true" : "false"));
-    sourceBtns.forEach(b => b.setAttribute("aria-checked", b.textContent === P.source ? "true" : "false"));
     $("lens-play").setAttribute("aria-selected", lens === "play");
     $("lens-grover").setAttribute("aria-selected", lens === "grover");
     $("panel-play").hidden = lens !== "play";
@@ -407,7 +444,7 @@
     const marg = L ? marginals(L, k) : [];
     cells.forEach((c, i) => {
       const v = P.values[i], bi = blanks.indexOf(i);
-      c.b.className = c.b.className.replace(/ (fixed|blank|given|user|noted|peer|same|sel|bad|wrong)/g, "");
+      c.b.className = c.b.className.replace(/ (fixed|blank|given|user|noted|peer|same|sel|wrong)/g, "");
       c.b.tabIndex = -1;
       if (bi < 0) {
         c.b.classList.add("fixed"); c.val.textContent = v || "";
@@ -431,7 +468,7 @@
     const over = P.status !== "playing";
     const selVal = sel !== null ? P.values[sel] : 0;
     const peers = sel !== null ? new Set(P.peers[sel]) : new Set();
-    const bad = new Set(P.conflicts);
+    const wrong = new Set(P.wrong);
     cells.forEach((c, i) => {
       const v = P.values[i], given = P.given[i], notes = P.notes[i];
       const b = c.b;
@@ -443,13 +480,12 @@
       b.classList.toggle("peer", peers.has(i));
       b.classList.toggle("same", selVal > 0 && v === selVal && i !== sel);
       b.classList.toggle("sel", i === sel);
-      b.classList.toggle("bad", bad.has(i));
-      b.classList.toggle("wrong", P.wrong === i);
+      b.classList.toggle("wrong", wrong.has(i));
       b.disabled = over;
       b.setAttribute("aria-selected", i === sel ? "true" : "false");
       c.val.textContent = v || "";
       c.pm.forEach((s, d) => { s.textContent = notes.includes(d + 1) ? d + 1 : ""; s.style.fontSize = ""; s.style.opacity = ""; s.classList.remove("hot"); });
-      b.setAttribute("aria-label", v ? `${where(i)}: ${v}${given ? ", given" : ""}`
+      b.setAttribute("aria-label", v ? `${where(i)}: ${v}${given ? ", given" : wrong.has(i) ? ", incorrect" : ""}`
         : notes.length ? `${where(i)}: empty, notes ${notes.join(", ")}` : `${where(i)}: empty`);
     });
   }
@@ -475,7 +511,11 @@
     $("filled").innerHTML = `${filled}<small> / ${blanks0}</small>`;
     $("prog").style.width = (blanks0 ? 100 * filled / blanks0 : 100) + "%";
     $("hints").textContent = P.hints;
-    const m = $("msg"); m.className = "note " + P.msgKind; m.textContent = P.msgText;
+    $("msg").className = "note " + P.msgKind;
+    $("msg-text").textContent = P.msgText;
+    const score = $("win-score"), hasScore = P.score != null;
+    score.hidden = !hasScore;
+    score.textContent = hasScore ? `Score ${P.score.toLocaleString()}` : "";
     tick();
   }
 
@@ -484,10 +524,6 @@
     const L = P.lens;
     $("g-body").hidden = !L; $("g-empty").hidden = !!L;
     if (!L) return;
-    const n = L.blanks.length;
-    $("g-lede").textContent = `Your board has ${n} empty cell${n === 1 ? "" : "s"}, so Grover holds all ${L.N.toLocaleString()} ` +
-      `ways to fill ${n === 1 ? "it" : "them"} at once. Each round of oracle and diffuser moves weight toward the ` +
-      `digits that obey the rules. Watch the pencil marks.`;
     const r = $("g-k");
     r.max = L.kMax; r.value = k; r.style.setProperty("--fill", (100 * k / L.kMax) + "%");
     r.setAttribute("aria-valuetext", `${k} rounds, ${pct(pSuccess(L, k))} chance of the answer`);
@@ -499,15 +535,37 @@
     drawCurve(L);
     const mb = $("g-measure");
     mb.disabled = busyM;
-    mb.textContent = busyM ? "Measuring…" : (L.aer ? `Measure on Qiskit Aer after ${k} rounds` : `Measure after ${k} rounds (NumPy simulator)`);
-    const M = P.measure, box = $("g-mres");
-    if (!M || M.key !== L.key) { box.innerHTML = ""; return; }
-    const again = M.k !== k ? ` You've moved to ${k} rounds since; measure again to compare.` : "";
-    box.innerHTML = `<p>After ${M.k} rounds, <b>${pct(M.hit)}</b> of ${M.shots.toLocaleString()} shots on ${M.backend} ` +
-      `gave a filling that obeys every rule.${again}</p>` +
-      M.top.map(o => `<div class="orow"><span class="ket">|${o.digits}⟩</span><span class="otrack"><i style="width:${(100 * o.frac / M.top[0].frac).toFixed(1)}%;` +
-        `background:${o.ok ? "var(--amber)" : "var(--qubit)"}"></i></span><span class="oval">${pct(o.frac)}</span></div>`).join("") +
-      `<p style="margin-top:.6rem;font-size:.82rem">Digits of the empty cells in reading order. Amber obeys every rule.</p>`;
+    mb.textContent = busyM ? "Measuring…" : "Measure";
+    mb.title = `${k} rounds on ${L.aer ? "Qiskit Aer" : "NumPy"}`;
+  }
+
+  function drawMeasurement() {
+    const result = P.measure;
+    const figure = $("g-mres");
+    figure.hidden = !result || result.key !== P.lens?.key;
+    if (figure.hidden) return;
+
+    const {outcomes, shots, k: rounds, hit, backend} = result;
+    const percent = $("g-hist-percent").checked;
+    $("g-hist-summary").textContent = `${pct(hit)} valid · ${shots.toLocaleString()} shots · ${rounds} rounds · ${backend}`;
+    $("g-hist-axis").innerHTML = [0, 25, 50, 75, 100].map(offset => {
+      const level = 100 - offset;
+      const tick = percent ? `${level}%` : Math.round(shots * level / 100).toLocaleString();
+      return `<span style="top:${offset}%">${tick}</span>`;
+    }).join("");
+
+    const plot = $("g-hist-grid");
+    plot.style.setProperty("--columns", outcomes.length);
+    plot.style.setProperty("--label-width", Math.max(...outcomes.map(item => item.bits.length)) + "ch");
+    plot.innerHTML = outcomes.map(({bits, digits, count, ok}) => {
+      const fraction = count / shots;
+      const category = digits ? `Bitstring ${bits}, puzzle digits ${digits}` : "Other bitstrings";
+      const detail = `${category}, ${count.toLocaleString()} shots (${pct(fraction)})${ok ? ", valid filling" : ""}`;
+      const color = ok ? " valid" : digits ? "" : " other";
+      return `<div class="hist-col" role="img" aria-label="${detail}" title="${detail}">` +
+        `<div class="hist-slot"><span class="hist-bar${color}" style="height:${100 * fraction}%"></span></div>` +
+        `<span class="hist-label">${bits}</span></div>`;
+    }).join("");
   }
 
   function drawCurve(L) {
@@ -547,9 +605,12 @@
     if (key === "g" || key === "G") { setLens(lens === "play" ? "grover" : "play"); return; }
     if (lens === "grover") {
       if (key === "ArrowLeft" || key === "ArrowRight") {
-        if (e.target === $("g-k")) return;          // the range input handles its own arrows
+        if (e.target === $("g-hist-scroll")) return;
+        if (e.target === $("g-k") && !e.shiftKey) return;
         e.preventDefault(); stop(); setK(k + (key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 10 : 1));
-      } else if (key === " ") { e.preventDefault(); anim ? stop() : play(); }
+      } else if (key === " " && !e.target.closest?.("button, summary, input, .hist-scroll")) {
+        e.preventDefault(); anim ? stop() : play();
+      }
       else if (key === "m" || key === "M") measure();
       return;
     }
@@ -560,7 +621,7 @@
         if (key === "ArrowLeft") c = (c + 3) % 4; if (key === "ArrowRight") c = (c + 1) % 4;
         if (key === "ArrowUp") r = (r + 3) % 4;   if (key === "ArrowDown") r = (r + 1) % 4;
       }
-      sel = null; select(r * 4 + c, true);
+      select(r * 4 + c, true);
     } else if (/^[1-4]$/.test(key)) { e.preventDefault(); act("digit", {digit: Number(key)}); }
     else if (key === "Backspace" || key === "Delete" || key === "0") { e.preventDefault(); act("erase"); }
     else if (key === "n" || key === "N") act("notes");
@@ -584,6 +645,7 @@
     P = next; busyQ = false; busyM = false;
     clockBase = P.elapsed; clockAt = performance.now(); running = P.running;
     drawAll();
+    drawMeasurement();
     if (justWon && lens === "play") { boardEl.classList.remove("won"); void boardEl.offsetWidth; boardEl.classList.add("won"); }
     setHeight();
   });

@@ -4,7 +4,7 @@ from streamlit.testing.v1 import AppTest
 
 from qsudoku.game import Game
 from qsudoku.play import apply_action
-from qsudoku.puzzle import PRESETS
+from qsudoku.puzzle import PRESETS, new_puzzle
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -20,11 +20,20 @@ def page_text(at):
     return " ".join(m.value for m in at.markdown)
 
 
-def test_single_page_renders_every_section_without_clicks():
+def test_single_page_renders_every_section_without_clicks(monkeypatch):
+    generated = new_puzzle("Easy", seed=17)
+
+    def generate(level, seed=None):
+        if level == "Easy" and seed is None:
+            return generated
+        return new_puzzle(level, seed=seed)
+
+    monkeypatch.setattr("qsudoku.puzzle.new_puzzle", generate)
     at = fresh()
+    assert at.session_state.game.puzzle == generated
     text = page_text(at)
-    for heading in ("Solve it both ways", "The circuit behind it", "Across all three levels",
-                    "Backtracking", "Grover's search", "What it would cost on real hardware"):
+    for heading in ("Solver comparison", "Grover circuit", "Solver benchmark",
+                    "Backtracking", "Grover's search", "Estimates for 12 rounds"):
         assert heading in text
     assert 'class="bench"' in text                      # benchmark computed automatically
     assert len(at.sidebar) == 0
