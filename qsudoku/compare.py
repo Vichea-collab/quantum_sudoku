@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from . import puzzle as pz
 from .classical import ClassicalResult, solve
-from .quantum import GroverResult, SearchProblem, run_grover
+from .quantum import GroverResult, run_grover
 
 
 @dataclass

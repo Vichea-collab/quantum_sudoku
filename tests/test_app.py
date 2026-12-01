@@ -64,3 +64,10 @@ def test_settings_change_reruns_comparison():
     at.toggle[0].set_value(True).run()                   # backtracking with pruning
     assert not at.exception
     assert "Digits tried" in page_text(at)
+
+
+def test_aer_noise_experiment_reports_ideal_and_noisy_success():
+    at = fresh()
+    next(button for button in at.button if button.label == "Run experiment").click().run()
+    assert not at.exception
+    assert [metric.label for metric in at.metric] == ["Ideal success", "Noisy success"]

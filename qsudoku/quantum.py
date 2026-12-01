@@ -2,11 +2,10 @@
 
 Encoding   : every blank cell holds a digit 1..4 in 2 qubits  (1->00, 2->01, 3->10, 4->11).
              Blank i uses qubits 2i (low bit) and 2i+1 (high bit).
-Oracle     : one helper ("flag") qubit per rule.
+Oracle     : one helper flag qubit per rule:
                * pair rule  : two blanks that share a row/column/box must differ
                * clue rule  : a blank must not equal a clue that sees it
-             Each flag is raised when its rule is BROKEN. The oracle flips the sign of the
-             state when every flag is 0, then uncomputes the flags.
+             The oracle flips the sign when every flag is zero, then uncomputes the flags.
 Diffuser   : the standard inversion about the mean.
 Backends   : "aer"  - real gate-level circuit on Qiskit Aer (all qubits simulated)
              "fast" - NumPy simulation of the search register only. Same maths
@@ -27,7 +26,7 @@ from .classical import propagate
 from .runtime import run_big_stack
 from .puzzle import PEERS, Grid, blanks, is_consistent, is_solved
 
-AER_QUBIT_LIMIT = 18       # gate-level Aer: seconds at <=18 qubits (Easy); Medium (23+) took ~45 min
+AER_QUBIT_LIMIT = 18       # automatic cutoff for dense gate-level simulation
 AER_MAX_QUBITS = 30         # 2^30 amplitudes = 16 GB: beyond this Aer cannot hold the state
 MAX_BLANKS = 10            # 4^10 = ~1M fillings: the most the NumPy simulator will search
 
@@ -52,7 +51,6 @@ class SearchProblem:
         bl = tuple(blanks(grid))
         if len(bl) > MAX_BLANKS:
             raise ValueError(f"{len(bl)} blanks is too many to simulate (max {MAX_BLANKS}).")
-        pos = {cell: k for k, cell in enumerate(bl)}
         pairs = tuple(
             (a, b) for a in range(len(bl)) for b in range(a + 1, len(bl))
             if bl[b] in PEERS[bl[a]]
@@ -172,50 +170,45 @@ def _registers(problem: SearchProblem):
 
 
 def build_oracle(problem: SearchProblem) -> QuantumCircuit:
-    """Phase oracle: -1 on assignments that satisfy every rule (flags are uncomputed)."""
+    """Mark valid assignments using one flag qubit per rule, then uncompute the flags."""
     s, f, regs = _registers(problem)
     qc = QuantumCircuit(*regs, name="Oracle")
     if not is_consistent(problem.grid):
-        return qc                         # clues already conflict, so no filling gets marked
-    if f is None:                         # no rules -> everything is a solution
+        return qc
+    if f is None:
+        qc.global_phase = math.pi
         return qc
 
-    def compute() -> None:
-        k = 0
-        for a, b in problem.pairs:        # rule: blank a != blank b
-            qa0, qa1, qb0, qb1 = s[2 * a], s[2 * a + 1], s[2 * b], s[2 * b + 1]
-            qc.cx(qa0, qb0)               # b0 <- a0 xor b0   (0 means equal bit)
-            qc.cx(qa1, qb1)
-            qc.x([qb0, qb1])
-            qc.mcx([qb0, qb1], f[k])      # flag=1  <=>  both bits equal  <=>  rule broken
-            qc.x([qb0, qb1])
-            qc.cx(qa1, qb1)
-            qc.cx(qa0, qb0)
-            k += 1
-        for i in problem.clue_rules:      # rule: blank i != each forbidden clue digit
-            q0, q1 = s[2 * i], s[2 * i + 1]
-            for d in sorted(problem.forbidden[i]):
-                bits = d - 1
-                zeros = [q for q, bit in ((q0, bits & 1), (q1, bits >> 1)) if bit == 0]
-                if zeros:
-                    qc.x(zeros)
-                qc.mcx([q0, q1], f[k])    # digits are mutually exclusive, so XOR == OR
-                if zeros:
-                    qc.x(zeros)
-            k += 1
+    flag_bits = list(f)
+    compute = QuantumCircuit(*regs)
 
-    compute()
-    qc.x(list(f))                         # flag 0 (rule kept)  ->  1
-    _mcz(qc, list(f))                     # -1 if every rule is kept
-    qc.x(list(f))
-    # uncompute: the compute block is self-inverse gate by gate, so reverse it
-    undo = QuantumCircuit(*regs)
-    undo_start = len(qc.data)
-    compute()
-    block = qc.data[undo_start:]
-    del qc.data[undo_start:]
-    for inst in reversed(block):
-        qc.append(inst.operation, inst.qubits, inst.clbits)
+    for rule, (a, b) in enumerate(problem.pairs):
+        qa0, qa1, qb0, qb1 = s[2 * a], s[2 * a + 1], s[2 * b], s[2 * b + 1]
+        compute.cx(qa0, qb0)
+        compute.cx(qa1, qb1)
+        compute.x([qb0, qb1])
+        compute.ccx(qb0, qb1, f[rule])
+        compute.x([qb0, qb1])
+        compute.cx(qa1, qb1)
+        compute.cx(qa0, qb0)
+
+    for rule, i in enumerate(problem.clue_rules, start=len(problem.pairs)):
+        controls = [s[2 * i], s[2 * i + 1]]
+        # Only one forbidden digit can match a cell, so this flag flips at most once.
+        for digit in sorted(problem.forbidden[i]):
+            bits = digit - 1
+            zeros = [q for bit, q in enumerate(controls) if ((bits >> bit) & 1) == 0]
+            if zeros:
+                compute.x(zeros)
+            compute.ccx(*controls, f[rule])
+            if zeros:
+                compute.x(zeros)
+
+    qc.compose(compute, inplace=True)
+    qc.x(flag_bits)
+    _mcz(qc, flag_bits)
+    qc.x(flag_bits)
+    qc.compose(compute.inverse(), inplace=True)
     return qc
 
 
@@ -236,14 +229,14 @@ def build_grover_circuit(problem: SearchProblem, iterations: int, measure: bool 
     creg = ClassicalRegister(problem.n_search, "c") if measure else None
     qc = QuantumCircuit(*regs, *([creg] if creg else []), name="Grover")
     qc.h(s)
-    oracle, diff = build_oracle(problem), build_diffuser(problem.n_search)
+    mark, diff = build_oracle(problem), build_diffuser(problem.n_search)
     all_q = list(s) + (list(f) if f is not None else [])
     for _ in range(iterations):
         if boxed:
-            qc.append(oracle.to_gate(label="Oracle"), all_q)
+            qc.append(mark.to_gate(label="Oracle"), all_q)
             qc.append(diff.to_gate(label="Diffuser"), list(s))
         else:
-            qc.compose(oracle, all_q, inplace=True)
+            qc.compose(mark, all_q, inplace=True)
             qc.compose(diff, list(s), inplace=True)
     if measure:
         qc.measure(s, creg)
@@ -332,17 +325,62 @@ def statevector_probabilities(problem: SearchProblem, iterations: int) -> np.nda
     return np.asarray(probs)
 
 
+def _aer_counts(simulator, circuit: QuantumCircuit, shots: int, seed: int | None) -> dict[int, int]:
+    result = simulator.run(circuit, shots=shots, seed_simulator=seed).result()
+    return {int(bits, 2): count for bits, count in result.get_counts().items()}
+
+
 def _run_aer_inner(problem: SearchProblem, iterations: int, shots: int, seed: int | None) -> dict[int, int]:
     from qiskit_aer import AerSimulator
     qc = build_grover_circuit(problem, iterations, measure=True)
     sim = AerSimulator(method="statevector", max_parallel_threads=0)
     tqc = transpile(qc, sim, optimization_level=0)
-    res = sim.run(tqc, shots=shots, seed_simulator=seed).result()
-    return {int(k, 2): v for k, v in res.get_counts().items()}
+    return _aer_counts(sim, tqc, shots, seed)
 
 
 def _run_aer(problem: SearchProblem, iterations: int, shots: int, seed: int | None) -> dict[int, int]:
     return run_big_stack(_run_aer_inner, problem, iterations, shots, seed)
+
+
+@dataclass(frozen=True)
+class NoiseComparison:
+    problem: SearchProblem
+    shots: int
+    iterations: int
+    cx_gates: int
+    ideal: dict[int, int]
+    noisy: dict[int, int]
+
+    def success_rate(self, counts: dict[int, int]) -> float:
+        mask = self.problem.solution_mask()
+        return sum(count for x, count in counts.items() if mask[x]) / self.shots
+
+
+def _compare_aer_noise(problem: SearchProblem, error_rate: float, shots: int, seed: int) -> NoiseComparison:
+    from qiskit_aer import AerSimulator
+    from qiskit_aer.noise import NoiseModel, depolarizing_error
+
+    k = optimal_iterations(problem.space, problem.n_solutions)
+    circuit = build_grover_circuit(problem, k)
+    compiled = transpile(circuit, basis_gates=["u", "cx"], optimization_level=1, seed_transpiler=seed)
+    ideal = _aer_counts(AerSimulator(method="statevector"), compiled, shots, seed)
+    noisy = ideal.copy()
+    if error_rate:
+        noise = NoiseModel()
+        noise.add_all_qubit_quantum_error(depolarizing_error(error_rate, 2), ["cx"])
+        simulator = AerSimulator(method="statevector", noise_model=noise)
+        noisy = _aer_counts(simulator, compiled, shots, seed)
+    return NoiseComparison(problem, shots, k, compiled.count_ops().get("cx", 0), ideal, noisy)
+
+
+def compare_aer_noise(problem: SearchProblem, error_rate: float, *,
+                      shots: int = 1024, seed: int = 8) -> NoiseComparison:
+    """Measure the same transpiled circuit with and without CX depolarization."""
+    if not 0 <= error_rate <= 1 or shots <= 0:
+        raise ValueError("An error rate from 0 to 1 and positive shots are required.")
+    if not 0 < problem.n_qubits <= AER_QUBIT_LIMIT:
+        raise ValueError(f"The noise comparison requires 1–{AER_QUBIT_LIMIT} qubits.")
+    return run_big_stack(_compare_aer_noise, problem, error_rate, shots, seed)
 
 
 # ------------------------------------------------------------------ result ----
@@ -380,6 +418,7 @@ def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: s
         raise ValueError("shots must be positive")
     t0 = time.perf_counter()
     problem = SearchProblem.from_grid(grid, prune=prune)
+    n_qubits = problem.n_qubits
     notes: list[str] = []
     M = problem.n_solutions
 
@@ -403,12 +442,12 @@ def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: s
                      "(assumes M is known, e.g. from quantum counting).")
 
     if backend == "auto":
-        backend = "aer" if problem.n_qubits <= aer_limit else "fast"
+        backend = "aer" if n_qubits <= aer_limit else "fast"
         if backend == "fast":
-            notes.append(f"Circuit needs {problem.n_qubits} qubits (> {aer_limit}): used the fast "
+            notes.append(f"Circuit needs {n_qubits} qubits (> {aer_limit}): used the fast "
                          "amplitude simulator (same maths as the circuit).")
-    if backend == "aer" and problem.n_qubits > AER_MAX_QUBITS:
-        raise ValueError(f"The circuit needs {problem.n_qubits} qubits; a laptop state-vector simulator "
+    if backend == "aer" and n_qubits > AER_MAX_QUBITS:
+        raise ValueError(f"The circuit needs {n_qubits} qubits; a laptop state-vector simulator "
                          f"holds about {AER_MAX_QUBITS}. Use backend='fast' instead.")
     if backend == "aer":
         counts = _run_aer(problem, k, shots, seed)

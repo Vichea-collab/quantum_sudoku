@@ -11,6 +11,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -22,8 +23,8 @@ from qsudoku.compare import benchmark
 from qsudoku.game import Game
 from qsudoku.play import UiState, apply_action, board_props, new_game_request
 from qsudoku.puzzle import new_puzzle, rc
-from qsudoku.quantum import (AER_QUBIT_LIMIT, SearchProblem, circuit_stats, optimal_iterations,
-                             run_grover)
+from qsudoku.quantum import (AER_QUBIT_LIMIT, SearchProblem, circuit_stats,
+                             compare_aer_noise, optimal_iterations, run_grover)
 from qsudoku.runtime import run_big_stack
 
 st.set_page_config(page_title="Quantum Sudoku", page_icon="⚛️", layout="wide",
@@ -45,10 +46,6 @@ def init_state() -> None:
         return
     ss.game = Game(new_puzzle("Easy"))
     ss.ui = UiState()
-
-
-def puzzle_key(grid: pz.Grid) -> str:
-    return pz.to_string(grid)
 
 
 def start(level: str) -> None:
@@ -74,9 +71,9 @@ def on_board() -> None:
 
 # =============================================================== caching =====
 @st.cache_resource(max_entries=32, show_spinner=False)
-def solve_both(grid: pz.Grid, cpr: bool, gpr: bool, shots: int, backend: str):
+def solve_both(grid: pz.Grid, cpr: bool, gpr: bool, backend: str):
     cl = classical_solve(grid, pruning=cpr, record_trace=True)
-    gr = heavy(run_grover, grid, prune=gpr, shots=shots, backend=backend, seed=7)
+    gr = heavy(run_grover, grid, prune=gpr, shots=1024, backend=backend, seed=7)
     return cl, gr
 
 
@@ -109,8 +106,7 @@ CSS = """
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
 :root{
   --bg:#F3F5FA; --surface:#FFFFFF; --ink:#161B3D; --ink2:#4A5275; --line:#DCE1EC;
-  --qubit:#3E5BDB; --qubit-soft:#E4EAFE; --amber:#E08A2E; --amber-soft:#FCEBD6;
-  --oracle:#9B1B4E; --error:#D93F4C; --error-soft:#FDE6E8; --ok:#2F8F5B;
+  --qubit:#3E5BDB; --amber:#E08A2E;
 }
 .stApp{background:var(--bg);}
 .stApp, .stApp p, .stApp li, .stApp label, .stApp button, .stApp input,
@@ -132,11 +128,7 @@ iframe[title="app.qsudoku_board"]{display:block;}
 .panel .stats{flex-direction:column; gap:.85rem; margin:0;} .panel .stats .v{font-size:1.2rem;}
 .note{border-left:4px solid var(--qubit); background:var(--surface); padding:.75rem 1rem;
   border-radius:0 12px 12px 0; margin-top:1rem; font-size:.97rem; line-height:1.45;}
-.note-ok{border-color:var(--ok);} .note-warn{border-color:var(--amber);}
-.note-error{border-color:var(--error); background:var(--error-soft);}
-.note-quantum{border-color:var(--oracle);}
-.note-won{border-color:var(--ok); font-weight:500;}
-.note-lost{border-color:var(--error); background:var(--error-soft); font-weight:500;}
+.note-warn{border-color:var(--amber);}
 
 /* ---------- sections ---------- */
 .rule{border:0; border-top:1px solid var(--line); margin:2.4rem 0 0;}
@@ -161,7 +153,7 @@ iframe[title="app.qsudoku_board"]{display:block;}
 .last-c{border-right:none !important;} .last-r{border-bottom:none !important;}
 
 /* bars */
-.hb-row, .ob-row{display:grid; grid-template-columns:7.6rem 1fr 4.2rem; align-items:center; gap:.8rem; margin:.45rem 0;}
+.hb-row{display:grid; grid-template-columns:7.6rem 1fr 4.2rem; align-items:center; gap:.8rem; margin:.45rem 0;}
 .hb-name{font-weight:500;}
 .hb-track{height:.9rem; background:#EDF0F6; border-radius:999px; overflow:hidden;}
 .hb-fill{display:block; height:100%; border-radius:999px;}
@@ -170,7 +162,6 @@ iframe[title="app.qsudoku_board"]{display:block;}
 .circuit{background:#fff; border:1px solid var(--line); border-radius:14px; padding:1.2rem; overflow:auto;}
 .circuit img{display:block; margin:0 auto; width:auto; max-width:100%; max-height:520px;}
 .circuit.wide img{max-height:none; width:100%; min-width:900px;}
-.inline-stats .stats{flex-direction:row; gap:3rem;} .inline-stats .stats .v{font-size:1.45rem;}
 
 .bench-scroll{max-width:100%; overflow-x:auto;}
 table.bench{width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;}
@@ -182,7 +173,7 @@ table.bench thead th{font-weight:500; color:var(--ink2); font-size:.85rem;}
 [data-testid="stExpander"] details{border-radius:12px; border-color:var(--line); background:var(--surface);}
 @media (max-width: 640px){
   .stats{gap:1.2rem;} .panel .row{flex-wrap:wrap;}
-  .hb-row, .ob-row{grid-template-columns:4.8rem 1fr 3.2rem;}
+  .hb-row{grid-template-columns:4.8rem 1fr 3.2rem;}
 }
 </style>
 """
@@ -207,7 +198,6 @@ def solve_section() -> None:
                         help="Fill cells that the rules determine before searching.")
         gpr = st.toggle("Prune before Grover", value=False,
                         help="Fill cells the rules determine. This often solves the board.")
-        shots = st.select_slider("Grover shots", [256, 512, 1024, 2048, 4096], value=1024)
         n_q = SearchProblem.from_grid(grid, gpr).n_qubits
         if n_q <= AER_QUBIT_LIMIT:
             backend = st.radio("Grover simulator", ["auto", "aer", "fast"], horizontal=True,
@@ -217,7 +207,7 @@ def solve_section() -> None:
             st.caption(f"NumPy selected for this {n_q}-qubit circuit.")
 
     with st.spinner("Solving…"):
-        cl, gr = solve_both(grid, cpr, gpr, shots, backend)
+        cl, gr = solve_both(grid, cpr, gpr, backend)
     sp = gr.problem
     left, right = st.columns(2, gap="medium")
     with left:
@@ -259,7 +249,7 @@ def solve_section() -> None:
     if cl.trace:
         with st.expander("Replay backtracking"):
             n = len(cl.trace)
-            step = st.slider("Step", 0, n, min(n, 1), key=f"replay_{puzzle_key(grid)}_{cpr}")
+            step = st.slider("Step", 0, n, min(n, 1), key=f"replay_{pz.to_string(grid)}_{cpr}")
             g_now, text = replay(grid, cl.trace, step)
             x, y = st.columns([1, 3], vertical_alignment="center")
             x.markdown(R.mini_grid(g_now, grid), unsafe_allow_html=True)
@@ -299,14 +289,49 @@ def circuit_section() -> None:
                 unsafe_allow_html=True)
     if not expand:
         st.caption(f"One round shown. The full circuit uses {k}.")
-    s = cost_at(grid, max(k, 1))
-    st.markdown(
-        f'<div class="panel inline-stats" style="margin-top:1rem"><h3>Estimates for {k} rounds</h3>'
-        + R.stats([("Qubits", f"{sp.n_qubits}"),
-                   ("Two-qubit gates", f"{s.total_cx:,}"),
-                   ("Circuit depth", f"{s.total_depth:,}")])
-        + "</div>",
-        unsafe_allow_html=True)
+    st.markdown(f"### Estimates for {k} rounds")
+    s = cost_at(grid, k)
+    resources = {
+        "Resource": ["Total qubits", "Helper qubits", "Two-qubit gates", "Circuit depth", "Aer available"],
+        "Value": [str(s.qubits), str(s.flag_qubits), f"{s.total_cx:,}", f"{s.total_depth:,}",
+                  "Yes" if s.qubits <= AER_QUBIT_LIMIT else "—"],
+    }
+    st.table(pd.DataFrame(resources).set_index("Resource"))
+    st.caption("Gate counts and depth are estimated from one transpiled round.")
+    noise_section()
+
+
+def noise_section() -> None:
+    puzzle = ss.game.puzzle
+    holes = pz.blanks(puzzle.grid)[:2]
+    grid = tuple(0 if i in holes else digit for i, digit in enumerate(puzzle.solution))
+    with st.expander("Aer noise experiment"):
+        st.caption("Two blanks · CX depolarizing noise")
+        with st.form("aer_noise"):
+            error = st.slider("CX error rate (%)", 0.0, 2.0, 0.5, 0.1)
+            submitted = st.form_submit_button("Run experiment")
+        key = (grid, error)
+        if submitted:
+            with st.spinner("Measuring both circuits…"):
+                result = compare_aer_noise(SearchProblem.from_grid(grid), error / 100)
+            ss.aer_noise_result = (key, result)
+        previous = ss.get("aer_noise_result")
+        if previous is None or previous[0] != key:
+            return
+
+        result = previous[1]
+        ideal, noisy = st.columns(2)
+        ideal.metric("Ideal success", f"{result.success_rate(result.ideal):.1%}")
+        noisy.metric("Noisy success", f"{result.success_rate(result.noisy):.1%}")
+        data = pd.DataFrame({
+            "Bitstring": [f"{x:0{result.problem.n_search}b}" for x in range(result.problem.space)],
+            "Ideal": [result.ideal.get(x, 0) for x in range(result.problem.space)],
+            "Noisy": [result.noisy.get(x, 0) for x in range(result.problem.space)],
+        })
+        st.bar_chart(data, x="Bitstring", y=["Ideal", "Noisy"], y_label="Shots", stack=False,
+                     color=["#3E5BDB", "#E08A2E"], height=340,
+                     alt="Ideal and noisy measurement shot counts for each bitstring.")
+        st.caption(f"{result.shots} shots per run · {result.iterations} rounds · {result.cx_gates:,} CX gates")
 
 
 def levels_section() -> None:

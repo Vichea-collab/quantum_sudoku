@@ -2,8 +2,9 @@ import numpy as np
 import pytest
 
 from qsudoku import puzzle as p
-from qsudoku.quantum import (SearchProblem, optimal_iterations, run_grover, simulate_fast,
-                             statevector_probabilities, theoretical_success, build_oracle)
+from qsudoku.quantum import (SearchProblem, build_oracle, compare_aer_noise,
+                             optimal_iterations, run_grover, simulate_fast,
+                             statevector_probabilities, theoretical_success)
 
 
 def test_iteration_counts_match_proposal_table():
@@ -34,7 +35,7 @@ def test_circuit_matches_fast_simulator_exactly(name):
         assert np.allclose(statevector_probabilities(sp, k), simulate_fast(sp, k), atol=1e-9)
 
 
-def test_oracle_marks_only_solutions_and_restores_flags():
+def test_oracle_marks_only_solutions_and_restores_helpers():
     from qiskit import QuantumCircuit
     from qiskit.quantum_info import Statevector
     q = p.PRESETS["Easy"][1]
@@ -74,6 +75,17 @@ def test_grover_on_aer_easy():
     r = run_grover(q.grid, shots=512, seed=3, backend="aer")
     assert r.backend == "aer" and r.solved and r.solution == q.solution
     assert r.success_probability > 0.9
+
+
+def test_aer_noise_comparison_measures_the_same_circuit():
+    q = p.PRESETS["Easy"][0]
+    holes = p.blanks(q.grid)[:2]
+    problem = SearchProblem.from_grid(tuple(0 if i in holes else d for i, d in enumerate(q.solution)))
+    result = compare_aer_noise(problem, 0.01, shots=256, seed=8)
+    assert result.cx_gates > 0 and result.iterations == 3
+    assert sum(result.ideal.values()) == sum(result.noisy.values()) == result.shots
+    assert result.success_rate(result.ideal) > 0.9
+    assert result.success_rate(result.noisy) < 0.5
 
 
 def test_over_rotation_hurts():

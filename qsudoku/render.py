@@ -8,9 +8,7 @@ import numpy as np
 
 from .puzzle import N, Grid, rc
 
-INK, INK2, LINE = "#161B3D", "#4A5275", "#DCE1EC"
-QUBIT, QUBIT_SOFT = "#3E5BDB", "#E4EAFE"
-AMBER, ORACLE, ERROR = "#E08A2E", "#9B1B4E", "#D93F4C"
+QUBIT, AMBER = "#3E5BDB", "#E08A2E"
 
 
 def esc(s) -> str:
@@ -46,27 +44,24 @@ def mini_grid(grid: Grid, given: Grid | None = None, accent: str = "qubit") -> s
 
 
 # ----------------------------------------------------------------- charts ----
+def _bar_row(name: str, width_pct: float, colour: str, value: str, title: str = "") -> str:
+    attr = f' title="{esc(title)}"' if title else ""
+    return (f'<div class="hb-row"><span class="hb-name">{esc(name)}</span>'
+            f'<span class="hb-track"><span class="hb-fill" style="width:{width_pct:.1f}%;background:{colour}">'
+            f'</span></span><span class="hb-val"{attr}>{value}</span></div>')
+
+
 def solver_bars(rows: list[tuple[str, float, str]]) -> str:
     """[(name, fraction, colour)] -> horizontal bars like the proposal mockup."""
-    out = []
-    for name, frac, colour in rows:
-        out.append(
-            f'<div class="hb-row"><span class="hb-name">{esc(name)}</span>'
-            f'<span class="hb-track"><span class="hb-fill" style="width:{100 * frac:.1f}%;background:{colour}">'
-            f'</span></span><span class="hb-val">{100 * frac:.1f}%</span></div>')
+    out = [_bar_row(name, 100 * frac, colour, f"{100 * frac:.1f}%") for name, frac, colour in rows]
     return f'<div class="hb">{"".join(out)}</div>'
 
 
 def effort_bars(rows: list[tuple[str, float, str, str]]) -> str:
     """[(name, steps, unit, colour)] on a log scale, so 12 and 32,768 can share one axis."""
     top = math.log10(max(v for _, v, _, _ in rows) + 1)
-    out = []
-    for name, v, unit, colour in rows:
-        w = 100 * math.log10(v + 1) / top if top else 0
-        out.append(
-            f'<div class="hb-row"><span class="hb-name">{esc(name)}</span>'
-            f'<span class="hb-track"><span class="hb-fill" style="width:{max(w, 2):.1f}%;background:{colour}">'
-            f'</span></span><span class="hb-val" title="{esc(unit)}">{v:,.0f}</span></div>')
+    out = [_bar_row(name, max(100 * math.log10(v + 1) / top if top else 0, 2), colour, f"{v:,.0f}", unit)
+           for name, v, unit, colour in rows]
     return f'<div class="hb">{"".join(out)}</div><p class="muted small" style="margin:.5rem 0 0">Log scale.</p>'
 
 

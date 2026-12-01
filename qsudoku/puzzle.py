@@ -169,10 +169,6 @@ class Puzzle:
     def n_blanks(self) -> int:
         return len(blanks(self.grid))
 
-    @property
-    def n_clues(self) -> int:
-        return CELLS - self.n_blanks
-
 
 def random_solution(rng: random.Random) -> Grid:
     g = [0] * CELLS

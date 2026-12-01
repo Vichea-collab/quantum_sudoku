@@ -136,6 +136,7 @@ def test_lens_props_follow_the_current_board():
         g.place(c, g.puzzle.solution[c])
     props = board_props(g, ui)
     assert lens_props(g) is None and props["lens"] is None
+    assert props["puzzleLens"]["N"] == 256 and len(props["puzzleLens"]["blanks"]) == 4
     assert props["score"] == g.score
 
 
@@ -154,6 +155,12 @@ def test_measure_action_stores_result_for_the_board():
     assert len(m["outcomes"]) == 9
     assert m["outcomes"][-1]["bits"] == "Other"
     assert sum(o["count"] for o in m["outcomes"]) == m["shots"]
+
+    for cell in p.blanks(g.puzzle.grid):
+        g.place(cell, g.puzzle.solution[cell])
+    apply_action(g, ui, {"nonce": 3, "type": "measure", "k": 12}, measure=fn)
+    m = board_props(g, ui)["measure"]
+    assert m["key"] == "".join(map(str, g.puzzle.grid)) and m["hit"] > 0.99
 
 
 def test_small_measurement_histogram_includes_zero_count_outcomes():

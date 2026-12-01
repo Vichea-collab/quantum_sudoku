@@ -1,11 +1,9 @@
 """Matplotlib figures shared by the notebook and the Streamlit app."""
 from __future__ import annotations
 
-import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .classical import ClassicalResult
 from .puzzle import N, Grid, rc
 from .quantum import (GroverResult, SearchProblem, build_grover_circuit, build_oracle,
                       success_curve, optimal_iterations)
@@ -121,26 +119,6 @@ def plot_success_curve(problem: SearchProblem, k_used: int | None = None, ax=Non
     ax.set_xlabel("Grover rounds (oracle + diffuser)"); ax.set_ylabel("P(measure a solution)")
     ax.set_title("Success probability vs. number of rounds")
     ax.set_ylim(0, 1.05); ax.legend(frameon=False)
-    _style(ax)
-    fig.tight_layout()
-    return fig
-
-
-def plot_solver_bars(classical: ClassicalResult | None, grover: GroverResult | None, ax=None):
-    """Success probability of each solver (the 'Solve and Compare' card)."""
-    if ax is None:
-        fig, ax = plt.subplots(figsize=(6, 1.8))
-    else:
-        fig = ax.figure
-    names, vals, cols = [], [], []
-    if classical is not None:
-        names.append("Classical"); vals.append(1.0 if classical.solved else 0.0); cols.append(BLUE)
-    if grover is not None:
-        names.append("Grover"); vals.append(grover.success_probability); cols.append(ORANGE)
-    ax.barh(names[::-1], vals[::-1], color=cols[::-1])
-    for y, v in enumerate(vals[::-1]):
-        ax.text(min(v + .02, .9), y, f"{v:.1%}", va="center", color=NAVY, fontsize=10)
-    ax.set_xlim(0, 1.05); ax.set_xlabel("Success probability")
     _style(ax)
     fig.tight_layout()
     return fig

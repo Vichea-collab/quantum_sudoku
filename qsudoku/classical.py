@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from .puzzle import (CELLS, DIGITS, PEERS, UNITS, Grid, blanks, candidates,
+from .puzzle import (CELLS, DIGITS, PEERS, UNITS, Grid, candidates,
                      is_consistent, rc)
 
 

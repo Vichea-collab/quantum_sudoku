@@ -137,7 +137,7 @@ def _quantum_hint(game: Game, ui: UiState, grover: GroverFn | None) -> None:
 
 
 def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
-    grid = game.solver_grid
+    grid = game.solver_grid if not all(game.solver_grid) else game.puzzle.grid
     if measure is None or not isinstance(k, int) or k < 0 or all(grid):
         return
     res = measure(grid, k)
@@ -160,10 +160,8 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
                   "backend": "Qiskit Aer" if res.backend == "aer" else "NumPy"}
 
 
-def lens_props(game: Game) -> dict | None:
-    """Data for Grover's view of the CURRENT board: the browser turns it into probabilities."""
+def _lens_for_grid(grid: tuple[int, ...]) -> dict | None:
     from .quantum import AER_QUBIT_LIMIT, SearchProblem, digit_counts, optimal_iterations
-    grid = game.solver_grid
     if all(grid):
         return None
     sp = SearchProblem.from_grid(grid)
@@ -180,6 +178,11 @@ def lens_props(game: Game) -> dict | None:
     }
 
 
+def lens_props(game: Game) -> dict | None:
+    """Data for Grover's view of the CURRENT board: the browser turns it into probabilities."""
+    return _lens_for_grid(game.solver_grid)
+
+
 def board_props(game: Game, ui: UiState) -> dict:
     """JSON-safe description of the play area for the board component."""
     status = game.status
@@ -190,6 +193,7 @@ def board_props(game: Game, ui: UiState) -> dict:
     else:
         msg = (ui.msg_kind, ui.msg_text)
     grid = game.solver_grid
+    lens = _lens_for_grid(grid)
     return {
         "values": list(game.values),
         "given": [game.is_given(i) for i in range(CELLS)],
@@ -213,6 +217,7 @@ def board_props(game: Game, ui: UiState) -> dict:
         "msgKind": msg[0],
         "msgText": msg[1],
         "gameId": ui.game_no,
-        "lens": lens_props(game),
+        "lens": lens,
+        "puzzleLens": _lens_for_grid(game.puzzle.grid) if lens is None else None,
         "measure": ui.measure,
     }

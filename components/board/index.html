@@ -19,7 +19,6 @@
   button,input{font:inherit; color:inherit;}
   button{cursor:pointer;}
   :focus-visible{outline:3px solid var(--amber); outline-offset:2px;}
-  .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);}
   .ket{font-family:'IBM Plex Mono', ui-monospace, monospace; font-weight:500;}
 
   /* ---------------- app bar ---------------- */
@@ -84,6 +83,7 @@
   .board.grover .cell.blank .val{display:none;}
   .board.grover .cell.blank .pm, .board.grover .cell.blank .pbar{display:grid;}
   .board.grover .cell.blank .pbar{display:block;}
+  .board.grover .cell .pm{inset:8% 9% 14%;}
   .board.grover .cell .pm span{color:var(--qubit); transition:font-size .18s ease, opacity .18s ease, color .18s ease;}
   .board.grover .cell .pm span.hot{color:var(--amber);}
 
@@ -149,14 +149,27 @@
   input[type=range]::-moz-range-thumb{width:18px; height:18px; border-radius:50%; background:var(--surface); border:3px solid var(--qubit);}
   .kread{flex:none; min-width:5.5rem; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink2); font-size:.9rem;}
   .kread b{font-size:1.35rem; color:var(--ink);}
+  .grover-stages{list-style:none; padding:0; margin:.9rem 0 .55rem; display:grid; gap:.3rem; grid-template-columns:repeat(4,minmax(0,1fr));}
+  .grover-stages li{border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink2);
+    padding:.4rem .2rem; text-align:center; font-size:.82rem; font-weight:600;}
+  .grover-stages li[aria-current="step"]{background:var(--ink); border-color:var(--ink); color:#fff;}
+  .grover-stages li[data-stage="oracle"][aria-current="step"]{background:var(--oracle); border-color:var(--oracle);}
+  .grover-stages li[data-stage="measure"][aria-current="step"]{background:var(--amber); border-color:var(--amber); color:var(--ink);}
+  .step-controls{display:flex; flex-wrap:wrap; gap:.3rem .45rem; align-items:center;}
+  .step-controls .mbtn{padding:.25rem .6rem; border-radius:8px; font-size:.83rem;}
+  .stage-note{margin:0 .15rem; color:var(--ink2); font-size:.83rem;}
   .gstats{grid-template-columns:repeat(2, minmax(0,1fr)); gap:.9rem 2rem; margin:1.4rem 0 .4rem;}
   .curve{width:100%; height:auto; display:block; margin-top:.4rem; cursor:pointer; touch-action:none;}
   .curve .gl{stroke:#E3E7F0;} .curve .ax{font:12px 'IBM Plex Sans',sans-serif; fill:#7B83A3;}
   .curve .line{fill:none; stroke:var(--qubit); stroke-width:2.5;}
   .curve .area{fill:rgba(62,91,219,.07);}
   .curve .best{stroke:var(--amber); stroke-dasharray:4 4; stroke-width:1.5;}
+  .curve .best-lbl{font:600 11px 'IBM Plex Sans',sans-serif; fill:var(--amber);}
   .curve .now{stroke:var(--ink); stroke-width:1;} .curve .dot{fill:var(--amber); stroke:#fff; stroke-width:2.5;}
+  .curve-cap{margin:.2rem 0 0; font-size:.78rem; color:var(--ink2);}
   .measure{margin-top:1.1rem; border-top:1px solid var(--line); padding-top:1.1rem;}
+  .measure-row{display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .8rem;}
+  .g-banner{margin:0 0 1rem;}
   .mbtn{display:inline-flex; align-items:center; gap:.55rem; border:1px solid var(--line); background:var(--surface);
     border-radius:12px; padding:.6rem 1rem; font-weight:600;}
   .mbtn:hover:not(:disabled){border-color:var(--qubit); color:var(--qubit);}
@@ -181,7 +194,6 @@
   .hist-bar.valid{background:var(--amber);} .hist-bar.other{background:var(--ink3);}
   .hist-label{display:block; padding-top:.35rem; color:var(--ink2); white-space:nowrap;}
   .hist-legend{margin-top:.4rem; color:var(--ink2); font-size:.75rem;}
-  .empty-lens{padding:2rem 0; color:var(--ink2);}
 
   @media (max-width:520px){
     .stats{grid-template-columns:repeat(2, auto); gap:.6rem 2rem;}
@@ -266,12 +278,24 @@
   <!-- grover lens -->
   <aside class="panel" id="panel-grover" aria-label="Grover's search" hidden>
     <div id="g-body">
+      <div class="note ok g-banner" id="g-solved-note" role="status" hidden>Board solved — showing Grover's search on the starting puzzle.</div>
       <div class="scrub">
         <button class="playbtn" id="g-play" aria-label="Play the rounds from 0 to the best number">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" id="g-play-icon"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
         </button>
         <input type="range" id="g-k" min="0" max="10" step="1" value="0" aria-label="Grover rounds">
-        <div class="kread"><b id="g-kval">0</b> rounds</div>
+        <div class="kread"><b id="g-kval">0</b> <span id="g-kunit">rounds</span></div>
+      </div>
+      <ol class="grover-stages" aria-label="Grover circuit stages">
+        <li data-stage="prepare" title="Hadamard gates">H</li>
+        <li data-stage="oracle">Oracle</li>
+        <li data-stage="diffuser">Diffuser</li>
+        <li data-stage="measure">Measure</li>
+      </ol>
+      <div class="step-controls">
+        <button class="mbtn" id="g-step" type="button">Step</button>
+        <button class="mbtn" id="g-reset" type="button">Reset</button>
+        <p class="stage-note" id="g-stage-note"></p>
       </div>
       <div class="stats gstats">
         <div><span class="k">Success probability</span><span class="v" id="g-p">0%</span></div>
@@ -280,8 +304,12 @@
         <div><span class="k">Qubits</span><span class="v" id="g-q">0</span></div>
       </div>
       <svg class="curve" id="g-curve" viewBox="0 0 560 190" role="img" aria-label="Success probability by number of rounds"></svg>
+      <p class="curve-cap">Click or drag the curve to inspect any round.</p>
       <div class="measure">
-        <button class="mbtn" id="g-measure"></button>
+        <div class="measure-row">
+          <button class="mbtn" id="g-measure"></button>
+          <span class="stage-note" id="g-measure-info"></span>
+        </div>
         <figure class="mres" id="g-mres" aria-labelledby="g-hist-title" hidden>
           <div class="hist-head">
             <h3 id="g-hist-title">Measurement histogram</h3>
@@ -303,7 +331,7 @@
           <kbd>Space</kbd> play, <kbd>M</kbd> measure, <kbd>G</kbd> switch view.</p>
       </details>
     </div>
-    <div class="empty-lens" id="g-empty" hidden>Puzzle solved. Start a new game to run Grover again.</div>
+    <div class="note g-banner" id="g-empty" hidden>No blank cells to search. Start a new game to run Grover again.</div>
   </aside>
 </main>
 
@@ -321,13 +349,15 @@
   let nonce = Date.now() % 1e9;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  let P = null, sel = null, lens = "play", k = 0, lensKey = null;
+  let P = null, sel = null, lens = "play", k = 0, lensKey = null, stage = "prepare";
   let lastToken = -1, lastGame = null, lastStatus = null;
   let clockBase = 0, clockAt = 0, running = false;
   let busyQ = false, busyM = false, anim = null;
 
   const $ = id => document.getElementById(id);
+  const activeLens = (props = P) => props?.lens || props?.puzzleLens || null;
   const boardEl = $("board"), pad = $("pad");
+  const circuitStages = [...document.querySelectorAll(".grover-stages li")];
   const LEVELS = ["Easy", "Medium", "Hard"];
 
   // ---------- static structure ----------
@@ -371,6 +401,8 @@
   $("lens-grover").onclick = () => setLens("grover");
   $("g-k").addEventListener("input", e => { stop(); setK(Number(e.target.value)); });
   $("g-play").onclick = () => anim ? stop() : play();
+  $("g-step").onclick = () => step();
+  $("g-reset").onclick = () => { stop(); setK(0); };
   $("g-measure").onclick = () => measure();
   $("g-hist-percent").onchange = drawMeasurement;
 
@@ -380,7 +412,14 @@
     nonce += 1;
     send("streamlit:setComponentValue", {value: Object.assign({type, sel, nonce}, extra || {}), dataType: "json"});
   }
-  function measure() { if (!P || !P.lens || busyM) return; busyM = true; drawGrover(); act("measure", {k}); }
+  function measure() {
+    if (!activeLens() || busyM) return;
+    stop();
+    busyM = true;
+    stage = "measure";
+    drawGrover();
+    act("measure", {k});
+  }
   function select(i, focus) {
     if (!P) return;
     sel = i;
@@ -393,19 +432,42 @@
     stop(); lens = next; drawAll(); setHeight();
   }
   function setK(next) {
-    if (!P || !P.lens) return;
-    k = Math.max(0, Math.min(P.lens.kMax, next));
+    const L = activeLens();
+    if (!L) return;
+    k = Math.max(0, Math.min(L.kMax, next));
+    stage = k === 0 ? "prepare" : "diffuser";
     drawBoard(); drawGrover();
   }
+  function stepOracle() {
+    stage = "oracle";
+    drawCircuitStage();
+  }
+  function step() {
+    const L = activeLens();
+    if (!L || busyM) return;
+    stop();
+    if (stage === "measure") setK(0);
+    else if (stage === "oracle") setK(k + 1);
+    else if (k < L.kOpt) stepOracle();
+    else measure();
+  }
   function play() {
-    if (!P || !P.lens) return;
-    const target = P.lens.kOpt;
+    const L = activeLens();
+    if (!L) return;
+    const target = L.kOpt;
     if (reduced) { setK(target); return; }
-    let cur = k >= target ? 0 : k;
-    setK(cur);
-    const steps = Math.max(1, target - cur), dt = Math.max(12, Math.min(160, 2600 / steps));
+    setK(k >= target ? 0 : k);
+    if (k >= target) return;
+    const steps = 2 * (target - k), dt = Math.max(12, Math.min(160, 2600 / steps));
     $("g-play-icon").innerHTML = '<rect x="3.5" y="2.5" width="3" height="11" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" fill="currentColor"/>';
-    anim = setInterval(() => { cur += 1; setK(cur); if (cur >= target) stop(); }, dt);
+    anim = setInterval(() => {
+      if (stage === "oracle") {
+        setK(k + 1);
+        if (k >= target) stop();
+      } else {
+        stepOracle();
+      }
+    }, dt);
   }
   function stop() {
     if (anim) { clearInterval(anim); anim = null; }
@@ -423,6 +485,7 @@
   }
   const pct = x => (x >= 0.999 && x < 1 ? "99.9" : (100 * x).toFixed(x < 0.1 ? 2 : 1)) + "%";
   const where = i => `row ${Math.floor(i / 4) + 1}, column ${i % 4 + 1}`;
+  const roundUnit = n => n === 1 ? "round" : "rounds";
 
   // ---------- drawing ----------
   function drawAll() { drawBar(); drawBoard(); drawPlay(); drawGrover(); }
@@ -439,7 +502,7 @@
     if (!P) return;
     boardEl.className = "board " + lens + (boardEl.classList.contains("won") ? " won" : "");
     if (lens === "play") return drawPlayBoard();
-    const L = P.lens;
+    const L = activeLens();
     const blanks = L ? L.blanks : [];
     const marg = L ? marginals(L, k) : [];
     cells.forEach((c, i) => {
@@ -448,6 +511,7 @@
       c.b.tabIndex = -1;
       if (bi < 0) {
         c.b.classList.add("fixed"); c.val.textContent = v || "";
+        c.b.removeAttribute("title");
         c.b.setAttribute("aria-label", `${where(i)}: ${v}`);
         return;
       }
@@ -460,7 +524,9 @@
         s.classList.toggle("hot", d === lead);
       });
       c.bar.forEach((b, d) => { b.style.width = (100 * p[d]).toFixed(1) + "%"; b.classList.toggle("lead", d === lead); });
-      c.b.setAttribute("aria-label", `${where(i)}: ` + p.map((x, d) => `${d + 1} is ${pct(x)}`).join(", "));
+      const summary = `${where(i)}: ` + p.map((x, d) => `${d + 1} is ${pct(x)}`).join(", ");
+      c.b.title = summary;
+      c.b.setAttribute("aria-label", summary);
     });
   }
 
@@ -521,33 +587,51 @@
 
   function drawGrover() {
     if (!P) return;
-    const L = P.lens;
+    const L = activeLens();
     $("g-body").hidden = !L; $("g-empty").hidden = !!L;
     if (!L) return;
+    $("g-solved-note").hidden = !(!P.lens && P.puzzleLens);
     const r = $("g-k");
     r.max = L.kMax; r.value = k; r.style.setProperty("--fill", (100 * k / L.kMax) + "%");
-    r.setAttribute("aria-valuetext", `${k} rounds, ${pct(pSuccess(L, k))} chance of the answer`);
+    r.setAttribute("aria-valuetext", `${k} ${roundUnit(k)}, ${pct(pSuccess(L, k))} chance of the answer`);
     $("g-kval").textContent = k;
+    $("g-kunit").textContent = roundUnit(k);
     $("g-p").textContent = pct(pSuccess(L, k));
     $("g-best").textContent = L.kOpt;
     $("g-n").textContent = L.N.toLocaleString();
-    $("g-q").innerHTML = `${L.searchQubits}<small> + ${L.helperQubits} helpers</small>`;
+    $("g-q").innerHTML = `${L.searchQubits + L.helperQubits}<small> (${L.searchQubits} + ${L.helperQubits} helpers)</small>`;
     drawCurve(L);
+    drawCircuitStage();
     const mb = $("g-measure");
     mb.disabled = busyM;
     mb.textContent = busyM ? "Measuring…" : "Measure";
-    mb.title = `${k} rounds on ${L.aer ? "Qiskit Aer" : "NumPy"}`;
+    const simName = L.aer ? "Qiskit Aer" : "NumPy";
+    mb.title = `${k} ${roundUnit(k)} on ${simName}`;
+    $("g-measure-info").textContent = `1,024 shots · ${simName}`;
+  }
+
+  function drawCircuitStage() {
+    circuitStages.forEach(item => item.setAttribute("aria-current", item.dataset.stage === stage ? "step" : "false"));
+    const notes = {
+      prepare: "Hadamards create a uniform superposition.",
+      oracle: `Round ${k + 1} · Oracle flips valid phases.`,
+      diffuser: `Round ${k} · Diffuser updates probabilities.`,
+      measure: busyM ? `Sampling after ${k} ${roundUnit(k)}…` : `Measured after ${k} ${roundUnit(k)}.`,
+    };
+    $("g-stage-note").textContent = notes[stage];
+    $("g-step").disabled = busyM;
+    $("g-reset").disabled = busyM;
   }
 
   function drawMeasurement() {
     const result = P.measure;
     const figure = $("g-mres");
-    figure.hidden = !result || result.key !== P.lens?.key;
+    figure.hidden = !result || result.key !== activeLens()?.key;
     if (figure.hidden) return;
 
     const {outcomes, shots, k: rounds, hit, backend} = result;
     const percent = $("g-hist-percent").checked;
-    $("g-hist-summary").textContent = `${pct(hit)} valid · ${shots.toLocaleString()} shots · ${rounds} rounds · ${backend}`;
+    $("g-hist-summary").textContent = `${pct(hit)} valid · ${shots.toLocaleString()} shots · ${rounds} ${roundUnit(rounds)} · ${backend}`;
     $("g-hist-axis").innerHTML = [0, 25, 50, 75, 100].map(offset => {
       const level = 100 - offset;
       const tick = percent ? `${level}%` : Math.round(shots * level / 100).toLocaleString();
@@ -577,17 +661,20 @@
     const grid = [0, 0.5, 1].map(v => `<line x1="${l}" x2="${W - rr}" y1="${sy(v)}" y2="${sy(v)}" class="gl"/>` +
       `<text x="${l - 8}" y="${sy(v) + 4}" class="ax" text-anchor="end">${v * 100}%</text>`).join("");
     const ticks = [...new Set([0, L.kOpt, kMax])].map(x => `<text x="${sx(x)}" y="${H - 8}" class="ax" text-anchor="middle">${x}</text>`).join("");
+    const bestX = sx(L.kOpt), anchor = bestX > W - 60 ? "end" : "start", dx = anchor === "end" ? -6 : 6;
     $("g-curve").innerHTML = grid +
       `<polygon class="area" points="${sx(0)},${sy(0)} ${pts}${sx(kMax)},${sy(0)}"/>` +
-      `<line x1="${sx(L.kOpt)}" x2="${sx(L.kOpt)}" y1="${t}" y2="${H - bt}" class="best"/>` +
+      `<line x1="${bestX}" x2="${bestX}" y1="${t}" y2="${H - bt}" class="best"/>` +
+      `<text x="${bestX + dx}" y="${t + 10}" class="best-lbl" text-anchor="${anchor}">best</text>` +
       `<polyline class="line" points="${pts}"/>` +
       `<line x1="${sx(k)}" x2="${sx(k)}" y1="${sy(yk)}" y2="${H - bt}" class="now"/>` +
       `<circle cx="${sx(k)}" cy="${sy(yk)}" r="6.5" class="dot"/>` + ticks;
   }
   function curvePick(e) {
-    if (!P || !P.lens) return;
+    const L = activeLens();
+    if (!L) return;
     const box = $("g-curve").getBoundingClientRect(), x = (e.clientX - box.left) / box.width * 560;
-    stop(); setK(Math.round((x - 40) / (560 - 52) * P.lens.kMax));
+    stop(); setK(Math.round((x - 40) / (560 - 52) * L.kMax));
   }
   $("g-curve").addEventListener("pointerdown", e => { curvePick(e); $("g-curve").setPointerCapture(e.pointerId); });
   $("g-curve").addEventListener("pointermove", e => { if (e.buttons) curvePick(e); });
@@ -640,8 +727,14 @@
     if (next.selToken !== lastToken) { sel = next.sel; lastToken = next.selToken; }
     const justWon = !newGame && lastStatus === "playing" && next.status === "won";
     lastGame = next.gameId; lastStatus = next.status;
-    const nextKey = next.lens ? next.lens.key : null;
-    if (nextKey !== lensKey) { stop(); k = next.lens ? next.lens.kOpt : 0; lensKey = nextKey; }
+    const nextLens = activeLens(next);
+    const nextKey = nextLens ? nextLens.key : null;
+    if (newGame || nextKey !== lensKey) {
+      stop();
+      k = nextLens ? nextLens.kOpt : 0;
+      stage = k ? "diffuser" : "prepare";
+      lensKey = nextKey;
+    }
     P = next; busyQ = false; busyM = false;
     clockBase = P.elapsed; clockAt = performance.now(); running = P.running;
     drawAll();
