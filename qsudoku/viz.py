@@ -141,8 +141,8 @@ def plot_effort(rows: list[dict]):
     return fig
 
 
-def plot_constraint_graph(problem: SearchProblem, ax=None):
-    """Blanks as nodes; an edge means 'these two cells must differ' (one oracle flag each)."""
+def plot_constraint_graph(problem: SearchProblem, ax=None, *, oracle_only: bool = True):
+    """Draw the oracle's pair checks or all Sudoku pair rules between blanks."""
     k = problem.n_blanks
     if ax is None:
         fig, ax = plt.subplots(figsize=(4.2, 4.2))
@@ -150,12 +150,14 @@ def plot_constraint_graph(problem: SearchProblem, ax=None):
         fig = ax.figure
     ang = np.linspace(0, 2 * np.pi, k, endpoint=False) + np.pi / 2
     xy = np.c_[np.cos(ang), np.sin(ang)]
-    for a, b in problem.pairs:
+    pairs = problem.oracle_pairs if oracle_only else problem.pairs
+    for a, b in pairs:
         ax.plot(*zip(xy[a], xy[b]), color=MAGENTA, lw=1.6, alpha=.7, zorder=1)
     for i, (x, y) in enumerate(xy):
         r, c = rc(problem.blanks[i])
         ax.scatter([x], [y], s=900, color="white", edgecolor=NAVY, lw=2, zorder=2)
         ax.text(x, y, f"r{r+1}c{c+1}", ha="center", va="center", fontsize=8, color=NAVY, zorder=3)
     ax.set_xlim(-1.35, 1.35); ax.set_ylim(-1.35, 1.35); ax.set_aspect("equal"); ax.axis("off")
-    ax.set_title(f"{len(problem.pairs)} 'must differ' rules between blanks", color=NAVY, fontsize=10)
+    title = "Oracle pair checks" if oracle_only else "Sudoku pair rules"
+    ax.set_title(f"{title} ({len(pairs)})", color=NAVY, fontsize=10)
     return fig

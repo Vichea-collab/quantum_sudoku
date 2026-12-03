@@ -6,6 +6,7 @@ import math
 
 import numpy as np
 
+from .classical import Step
 from .puzzle import N, Grid, rc
 
 QUBIT, AMBER = "#3E5BDB", "#E08A2E"
@@ -30,8 +31,9 @@ def _box_classes(i: int) -> list[str]:
 
 
 # ----------------------------------------------------------------- grids ----
-def mini_grid(grid: Grid, given: Grid | None = None, accent: str = "qubit") -> str:
-    """Small read-only board. Cells that were blank in `given` use the accent colour."""
+def mini_grid(grid: Grid, given: Grid | None = None, accent: str = "qubit", *,
+              active: Step | None = None) -> str:
+    """Small read-only board with an optional highlighted replay event."""
     cells = []
     for i, v in enumerate(grid):
         cls = ["mg-cell", *_box_classes(i)]
@@ -39,16 +41,20 @@ def mini_grid(grid: Grid, given: Grid | None = None, accent: str = "qubit") -> s
             cls.append(f"mg-new mg-{accent}")
         elif v:
             cls.append("mg-given")
+        if active is not None and active.cell == i:
+            cls.extend(("mg-active", f"mg-{active.kind}"))
+            if active.kind in ("try", "clash"):
+                v = active.value
         cells.append(f'<div class="{" ".join(cls)}">{v or ""}</div>')
     return f'<div class="mg">{"".join(cells)}</div>'
 
 
 # ----------------------------------------------------------------- charts ----
-def _bar_row(name: str, width_pct: float, colour: str, value: str, title: str = "") -> str:
-    attr = f' title="{esc(title)}"' if title else ""
-    return (f'<div class="hb-row"><span class="hb-name">{esc(name)}</span>'
+def _bar_row(name: str, width_pct: float, colour: str, value: str, unit: str = "") -> str:
+    label = f'<span class="hb-unit">{esc(unit)}</span>' if unit else ""
+    return (f'<div class="hb-row"><span class="hb-name">{esc(name)}{label}</span>'
             f'<span class="hb-track"><span class="hb-fill" style="width:{width_pct:.1f}%;background:{colour}">'
-            f'</span></span><span class="hb-val"{attr}>{value}</span></div>')
+            f'</span></span><span class="hb-val">{value}</span></div>')
 
 
 def solver_bars(rows: list[tuple[str, float, str]]) -> str:
@@ -60,9 +66,9 @@ def solver_bars(rows: list[tuple[str, float, str]]) -> str:
 def effort_bars(rows: list[tuple[str, float, str, str]]) -> str:
     """[(name, steps, unit, colour)] on a log scale, so 12 and 32,768 can share one axis."""
     top = math.log10(max(v for _, v, _, _ in rows) + 1)
-    out = [_bar_row(name, max(100 * math.log10(v + 1) / top if top else 0, 2), colour, f"{v:,.0f}", unit)
+    out = [_bar_row(name, 100 * math.log10(v + 1) / top if top else 0, colour, f"{v:,.0f}", unit)
            for name, v, unit, colour in rows]
-    return f'<div class="hb">{"".join(out)}</div><p class="muted small" style="margin:.5rem 0 0">Log scale.</p>'
+    return f'<div class="hb">{"".join(out)}</div><p class="hb-scale">Log scale</p>'
 
 
 # ------------------------------------------------------------------ text ----

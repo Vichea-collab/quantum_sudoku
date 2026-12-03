@@ -4,10 +4,10 @@ A playable 4×4 Sudoku with two solvers that attack the same puzzle: a **classic
 
 ## Set up
 
-On a new machine (Python 3.13):
+Use Python 3.12 for the Mitiq noise mitigation lab.
 
 ```bash
-python3.13 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
@@ -19,6 +19,13 @@ Run these commands from the project root.
 .venv/bin/streamlit run app.py        # the app
 .venv/bin/jupyter lab notebooks/      # the notebook (Quantum_Sudoku.ipynb)
 .venv/bin/python -m pytest -q tests   # the test suite
+```
+
+Streamlit serves the included React board bundle. Run these commands after editing the JSX source.
+
+```bash
+npm ci --prefix components/board
+npm run build --prefix components/board
 ```
 
 ## The app (one page)
@@ -37,7 +44,7 @@ Everything follows the puzzle you are playing.
 | Section | What it shows |
 |---|---|
 | **Solver comparison** | Backtracking and Grover on the same puzzle, with answers, search effort, success rates, and a backtracking replay. Settings cover pruning and simulator. |
-| **Grover circuit** | Inspect the Qiskit gates, qubit counts, gate counts, and depth. The Aer noise experiment runs a two-blank circuit twice and compares ideal and noisy measurements. |
+| **Grover circuit** | Inspect the Qiskit gates, qubit counts, gate counts, and depth. The Aer noise experiment compares optimization levels 0–3 and estimates mitigated success with Mitiq's linear zero-noise extrapolation. |
 | **Solver benchmark** | A batch of random puzzles per level solved both ways. |
 
 Design: IBM Plex Sans (Qiskit's typeface), the colours from the proposal slides (navy, qubit blue, measurement amber, oracle magenta), HTML/SVG charts that match the page, and a layout that works down to phone width.
@@ -45,7 +52,7 @@ Design: IBM Plex Sans (Qiskit's typeface), the colours from the proposal slides 
 ## How the quantum solver works
 
 - **Encoding.** Each blank holds 1–4 in 2 qubits (`1→00 … 4→11`).
-- **Oracle.** Checks two rules using one helper flag qubit per rule: neighboring blanks must differ, and a blank must differ from every clue it sees. It flips the phase when every flag is zero and reverses the checks.
+- **Oracle.** Checks clue constraints and ensures neighboring blanks differ. It reuses the search wires for blanks with one or two allowed digits. It allocates helper flags for blanks with three allowed digits and for peer pairs whose allowed digits overlap. It flips the phase only when every check passes, then reverses the checks.
 - **Diffuser.** Inversion about the mean.
 - **Rounds.** `round(π/(4θ) − ½)` with `sin θ = √(M/N)`: **12 / 50 / 201** for Easy / Medium / Hard.
 
@@ -60,14 +67,14 @@ The tests check that the circuit agrees with NumPy on Easy and that the phase or
 
 ## What the numbers say (honestly)
 
-Backtracking solves these 4×4 puzzles in roughly 10–30 tries by pruning branches that break the rules. Grover's query advantage applies to unstructured search (201 oracle queries versus about 32,768 guesses on Hard). Grover returns a solution when at least one shot measures a valid filling. The app's solver comparison and notebook §12 show both approaches, and notebook §13 simulates how gate noise affects the result.
+Backtracking solves these 4×4 puzzles in roughly 10–30 tries by pruning branches that break the rules. Grover's query advantage applies to unstructured search (201 oracle queries versus about 32,768 guesses on Hard). Grover returns a solution when at least one shot measures a valid filling. The app and notebook compare both solvers and simulate how gate noise affects the result.
 
 ## Layout
 
 ```
 quantum_sudoku/
   app.py                  Streamlit app (one page)
-  components/board/       the top of the page: app bar, board with both views, controls (HTML + JS, no build step)
+  components/board/       React board, game controls, and interactive Grover charts inside Streamlit
   qsudoku/
     puzzle.py             grid model, units, generator, presets
     classical.py          backtracking + constraint propagation, step trace

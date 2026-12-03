@@ -49,7 +49,7 @@ def test_board_actions_change_the_game():
     assert at.session_state.game.values[cell] == g.puzzle.solution[cell] and not at.exception
 
 
-def test_hard_puzzle_runs_on_fast_backend_and_never_offers_aer():
+def test_circuit_above_aer_cutoff_uses_fast_backend_and_hides_simulator_choice():
     at = fresh()
     assert any(r.label == "Grover simulator" for r in at.radio)      # offered on Easy
     at.session_state.game = Game(PRESETS["Hard"][0])
@@ -66,8 +66,10 @@ def test_settings_change_reruns_comparison():
     assert "Digits tried" in page_text(at)
 
 
-def test_aer_noise_experiment_reports_ideal_and_noisy_success():
+def test_aer_noise_experiment_shows_transpiler_levels_and_mitigation():
     at = fresh()
     next(button for button in at.button if button.label == "Run experiment").click().run()
     assert not at.exception
-    assert [metric.label for metric in at.metric] == ["Ideal success", "Noisy success"]
+    assert [metric.label for metric in at.metric] == ["Ideal success", "Noisy success", "ZNE estimate"]
+    assert list(at.table[-2].value.index) == [0, 1, 2, 3]
+    assert list(at.table[-1].value.index) == ["1×", "3×", "5×"]

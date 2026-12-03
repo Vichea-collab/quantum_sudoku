@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1140" viewBox="0 0 1200 1140" role="img" aria-labelledby="title description">
+  <title id="title">Quantum Sudoku system architecture</title>
+  <desc id="description">Four stages show browser interaction, Streamlit orchestration, classical and Grover solvers, and the analysis panels. Streamlit exchanges board state with the browser. The Jupyter notebook imports the same solver package. Grover uses Qiskit Aer for gate simulation or NumPy for ideal amplitudes.</desc>
+  <defs>
+    <marker id="call-arrow" viewBox="0 0 10 10" markerWidth="6.5" markerHeight="6.5" refX="9" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#203c60"/>
+    </marker>
+    <marker id="solver-arrow" viewBox="0 0 10 10" markerWidth="6.5" markerHeight="6.5" refX="9" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#2c63ba"/>
+    </marker>
+    <marker id="state-arrow" viewBox="0 0 10 10" markerWidth="6.5" markerHeight="6.5" refX="9" refY="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#527a62"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #202c3d; }
+      .title { font-size: 37px; font-weight: 700; }
+      .head { font-size: 24px; font-weight: 700; }
+      .label { font-size: 23px; font-weight: 700; }
+      .link-label { font-size: 18px; font-weight: 700; }
+      .detail { font-size: 18px; fill: #394d64; }
+      .lane-label { font-size: 22px; font-weight: 700; }
+      .call, .solver, .state { fill: none; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+      .call { stroke: #203c60; }
+      .solver { stroke: #2c63ba; }
+      .state { stroke: #527a62; stroke-dasharray: 7 6; }
+      .icon { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+      .tile { stroke-width: 2; }
+      .process { fill: #fff; stroke: #97afd2; stroke-width: 1.5; }
+      .process-label { font-size: 19px; font-weight: 700; }
+      .note { font-size: 17px; fill: #394d64; }
+      .blue { fill: #e6f0ff; stroke: #9dbce9; }
+      .violet { fill: #ede8fb; stroke: #b9a9e4; }
+      .green { fill: #e7f5ed; stroke: #8fc6a9; }
+      .amber { fill: #fff1dc; stroke: #dfb979; }
+    </style>
+    <rect id="tile" x="-33" y="-33" width="66" height="66" rx="14"/>
+    <symbol id="person" viewBox="0 0 24 24">
+      <circle cx="12" cy="6.4" r="4.1" fill="currentColor"/>
+      <path d="M4.5 21v-2.5a7.5 7.5 0 0 1 15 0V21Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="board" viewBox="0 0 24 24">
+      <g class="icon"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 8h20m-12 3v7m4-7v7m-6-4h8"/></g>
+    </symbol>
+    <symbol id="controller" viewBox="0 0 24 24">
+      <g class="icon"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 9h20m-9 4h5m-5 3h5m-12-3 2 1.5L6 16"/></g>
+    </symbol>
+    <symbol id="state" viewBox="0 0 24 24">
+      <path d="m3 8 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5" class="icon"/>
+    </symbol>
+    <symbol id="charts" viewBox="0 0 24 24">
+      <path d="M3 4v17h18" class="icon"/>
+      <rect x="7" y="12" width="3.3" height="6" rx="1" fill="currentColor"/>
+      <rect x="12" y="8" width="3.3" height="10" rx="1" fill="currentColor"/>
+      <rect x="17" y="4" width="3.3" height="14" rx="1" fill="currentColor"/>
+    </symbol>
+    <symbol id="branch" viewBox="0 0 24 24">
+      <g class="icon"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 12h5V5h5m-5 7v7h5"/></g>
+    </symbol>
+    <symbol id="circuit" viewBox="0 0 24 24">
+      <g class="icon"><path d="M2 7h4m6 0h10M2 17h13m4 0h3M17 7v8"/><rect x="6" y="4" width="6" height="6" rx="1"/><circle cx="17" cy="17" r="2"/></g>
+    </symbol>
+    <symbol id="notebook" viewBox="0 0 24 24">
+      <g class="icon"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M3 7h4m-4 5h4m-4 5h4m5-9h5m-5 4h5"/></g>
+    </symbol>
+    <symbol id="streamlit" viewBox="0 0 24 24">
+      <path d="m1 7 10 4 12-4-9 14Z" fill="currentColor"/>
+      <path d="m3 5 11 16-2-11Z" fill="currentColor" opacity=".52"/>
+    </symbol>
+  </defs>
+
+  <rect width="1200" height="1140" fill="#fff"/>
+  <text x="40" y="62" class="title">Quantum Sudoku system architecture</text>
+
+  <!-- Stage headers and application boundaries. -->
+  <rect x="112" y="92" width="1048" height="44" fill="#d9e7f6"/>
+  <rect x="40" y="136" width="72" height="164" fill="#e8eaf0"/>
+  <rect x="40" y="300" width="72" height="222" fill="#fcf0cc"/>
+  <rect x="40" y="522" width="72" height="405" fill="#e6effb"/>
+  <rect x="40" y="927" width="72" height="172" fill="#dfefe9"/>
+  <path d="M112 92v1007M40 136h1120M40 300h1120M40 522h1120M40 927h1120" fill="none" stroke="#a1acba" stroke-width="1.35" stroke-dasharray="6 4"/>
+  <rect x="40" y="92" width="1120" height="1007" fill="none" stroke="#a1acba" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <g text-anchor="middle">
+    <text x="636" y="122" class="head">Flow</text>
+    <text transform="translate(83 218) rotate(-90)" class="lane-label">1 · Browser</text>
+    <text transform="translate(83 411) rotate(-90)" class="lane-label">2 · Application</text>
+    <text transform="translate(83 724) rotate(-90)" class="lane-label">3 · Solvers</text>
+    <text transform="translate(83 1013) rotate(-90)" class="lane-label">4 · Results</text>
+  </g>
+
+  <rect x="137" y="327" width="706" height="170" rx="15" fill="#fffbed" stroke="#46546a" stroke-width="1.8"/>
+  <use href="#streamlit" x="155" y="339" width="28" height="28" color="#c65951"/>
+  <text x="192" y="359" class="head" style="font-size:21px">Streamlit process</text>
+
+  <rect x="137" y="581" width="995" height="325" rx="15" fill="#eff6fd" stroke="#6d96ca" stroke-width="1.8"/>
+  <rect x="162" y="609" width="371" height="274" rx="13" fill="#f1f8f3" stroke="#9cbcaa" stroke-width="1.5"/>
+  <rect x="556" y="609" width="551" height="274" rx="13" fill="#f5f1fc" stroke="#bbaadc" stroke-width="1.5"/>
+  <text x="149" y="558" class="head" style="font-size:21px">qsudoku package</text>
+
+  <!-- Browser exchange, path through the app, and the two solver results. -->
+  <g>
+    <path d="M364 208H574" class="call" marker-end="url(#call-arrow)"/>
+    <path d="M586 275V385" class="call" marker-end="url(#call-arrow)"/>
+    <path d="M630 386V275" class="state" marker-end="url(#state-arrow)"/>
+    <text x="573" y="317" class="link-label" text-anchor="end">Actions</text>
+    <text x="643" y="317" class="link-label">Board state</text>
+
+    <path d="M364 409H503" class="state" marker-end="url(#state-arrow)"/>
+    <path d="M504 427H364" class="state" marker-end="url(#state-arrow)"/>
+
+    <path d="M608 454V558H347V607" class="solver" marker-end="url(#solver-arrow)"/>
+    <path d="M608 558H831V607" class="solver" marker-end="url(#solver-arrow)"/>
+    <path d="M985 481V581" class="call" marker-end="url(#call-arrow)"/>
+    <text x="999" y="551" class="link-label">Imports solvers</text>
+
+    <path d="M347 695V722" class="solver" marker-end="url(#solver-arrow)"/>
+    <path d="M347 771V795" class="solver" marker-end="url(#solver-arrow)"/>
+    <path d="M831 695V721" class="solver" marker-end="url(#solver-arrow)"/>
+    <path d="M831 771V790H708V806" class="solver" marker-end="url(#solver-arrow)"/>
+    <path d="M831 790H954V806" class="solver" marker-end="url(#solver-arrow)"/>
+
+    <path d="M708 862V872H831M954 862V872H831M831 872V956H608M347 843V956H608" class="solver"/>
+    <circle cx="831" cy="872" r="3.5" fill="#2c63ba"/>
+    <circle cx="608" cy="956" r="3.5" fill="#2c63ba"/>
+    <path d="M608 956V979" class="solver" marker-end="url(#solver-arrow)"/>
+  </g>
+
+  <g text-anchor="middle">
+    <g transform="translate(330 208)">
+      <use href="#tile" class="tile violet"/>
+      <use href="#person" x="-19" y="-19" width="38" height="38" color="#654eac"/>
+      <text y="60" class="label">Player</text>
+    </g>
+    <g transform="translate(608 208)">
+      <use href="#tile" class="tile blue"/>
+      <use href="#board" x="-20" y="-20" width="40" height="40" color="#315ca4"/>
+      <text y="60" class="label">Sudoku board</text>
+    </g>
+    <g transform="translate(330 418)">
+      <use href="#tile" class="tile green"/>
+      <use href="#state" x="-20" y="-20" width="40" height="40" color="#397458"/>
+      <text y="58" class="label">Session state</text>
+    </g>
+    <g transform="translate(985 417)">
+      <use href="#tile" class="tile amber"/>
+      <use href="#notebook" x="-20" y="-20" width="40" height="40" color="#a96131"/>
+      <text y="58" class="label">Jupyter notebook</text>
+    </g>
+  </g>
+  <rect x="504" y="387" width="208" height="67" rx="13" fill="#dbe9fc" stroke="#83abe3" stroke-width="1.8"/>
+  <use href="#controller" x="519" y="404" width="33" height="33" color="#315ca4"/>
+  <text x="563" y="428" class="label" style="font-size:20px">App controller</text>
+
+  <g text-anchor="middle">
+    <use href="#branch" x="326" y="623" width="42" height="42" color="#397458"/>
+    <text x="347" y="689" class="label">Classical backtracking</text>
+    <rect x="209" y="724" width="276" height="47" rx="9" class="process"/>
+    <text x="347" y="754" class="process-label">Check Sudoku constraints</text>
+    <rect x="209" y="796" width="276" height="47" rx="9" class="process"/>
+    <text x="347" y="826" class="process-label">Backtrack to a solution</text>
+
+    <use href="#circuit" x="810" y="623" width="42" height="42" color="#654eac"/>
+    <text x="831" y="689" class="label">Grover search</text>
+    <rect x="683" y="723" width="296" height="48" rx="9" class="process"/>
+    <text x="831" y="754" class="process-label">Encode blanks and set rounds</text>
+
+    <rect x="599" y="807" width="218" height="55" rx="9" class="tile blue"/>
+    <text x="708" y="830" class="process-label">Qiskit Aer</text>
+    <text x="708" y="851" class="note">Oracle and diffuser gates</text>
+    <rect x="845" y="807" width="218" height="55" rx="9" class="tile amber"/>
+    <text x="954" y="830" class="process-label">NumPy</text>
+    <text x="954" y="851" class="note">Ideal amplitudes</text>
+
+    <rect x="368" y="980" width="480" height="82" rx="12" fill="#edf7f0" stroke="#8fc6a9" stroke-width="1.7"/>
+    <use href="#charts" x="392" y="1004" width="35" height="35" color="#397458"/>
+    <text x="625" y="1015" class="label">Analysis panels</text>
+    <text x="625" y="1042" class="note">Solver comparison · circuit · noise · benchmark</text>
+  </g>
+
+  <g>
+    <rect x="857" y="151" width="275" height="133" rx="12" fill="#fff" stroke="#aab4c1" stroke-width="1.4"/>
+    <text x="875" y="177" class="label" style="font-size:19px">Legend</text>
+    <path d="M875 201h47" class="call"/>
+    <text x="934" y="207" class="detail">Interaction or app call</text>
+    <path d="M875 231h47" class="solver"/>
+    <text x="934" y="237" class="detail">Solver call or result</text>
+    <path d="M875 261h47" class="state"/>
+    <text x="934" y="267" class="detail">State exchange</text>
+  </g>
+</svg>

@@ -2,8 +2,8 @@ import numpy as np
 import pytest
 
 from qsudoku import puzzle as p
-from qsudoku.quantum import (SearchProblem, build_oracle, compare_aer_noise,
-                             optimal_iterations, run_grover, simulate_fast,
+from qsudoku.quantum import (SearchProblem, build_grover_circuit, build_oracle, compare_aer_noise,
+                             optimal_iterations, run_aer_noise_lab, run_grover, simulate_fast,
                              statevector_probabilities, theoretical_success)
 
 
@@ -25,6 +25,36 @@ def test_problem_sizes_follow_levels():
 def test_pruning_shrinks_search():
     q = p.PRESETS["Hard"][0]
     assert SearchProblem.from_grid(q.grid, prune=True).n_blanks == 0
+
+
+def test_solution_mask_cache_evicts_old_puzzles():
+    first = SearchProblem.from_grid(p.PRESETS["Easy"][0].grid)
+    original = first.solution_mask()
+    for seed in range(160):
+        SearchProblem.from_grid(p.new_puzzle("Easy", seed=seed).grid).solution_mask()
+
+    assert SearchProblem.solution_mask.cache_info().currsize == 128
+    refreshed = first.solution_mask()
+    assert refreshed is not original
+    np.testing.assert_array_equal(refreshed, original)
+
+
+@pytest.mark.parametrize(("name", "helpers"), [("Easy 1", 2), ("Easy 3", 0), ("Medium 1", 4), ("Hard 1", 14)])
+def test_circuit_width_uses_only_allocated_search_wires_and_helpers(name, helpers):
+    level = name.split()[0]
+    puzzle = next(puzzle for puzzle in p.PRESETS[level] if puzzle.name == name)
+    problem = SearchProblem.from_grid(puzzle.grid)
+    circuit = build_grover_circuit(problem, 1)
+
+    assert problem.n_search == 2 * puzzle.n_blanks
+    assert problem.n_flags == helpers
+    assert circuit.num_qubits == problem.n_qubits == problem.n_search + helpers
+    assert {qubit for instruction in circuit.data for qubit in instruction.qubits} == set(circuit.qubits)
+
+
+def test_complete_puzzle_needs_no_qubits():
+    problem = SearchProblem.from_grid(p.PRESETS["Easy"][0].solution)
+    assert problem.n_qubits == build_grover_circuit(problem, 0).num_qubits == 0
 
 
 @pytest.mark.parametrize("name", ["Easy 1", "Easy 3"])
@@ -86,6 +116,29 @@ def test_aer_noise_comparison_measures_the_same_circuit():
     assert sum(result.ideal.values()) == sum(result.noisy.values()) == result.shots
     assert result.success_rate(result.ideal) > 0.9
     assert result.success_rate(result.noisy) < 0.5
+
+
+@pytest.mark.parametrize("error_rate", [0.0, 0.005])
+def test_noise_lab_compares_all_levels_and_fits_scaled_cx_noise(error_rate):
+    problem = SearchProblem.from_grid(p.parse("1432/2341/4..3/3214"))
+    levels, mitigation = run_aer_noise_lab(problem, error_rate)
+    assert [row.optimization_level for row in levels] == [0, 1, 2, 3]
+    assert all(row.depth > 0 and row.success_rate(row.ideal) > 0.9 for row in levels)
+
+    baseline = levels[1]
+    assert baseline == compare_aer_noise(problem, error_rate)
+    scales = [1, 3, 5]
+    assert [sample.scale for sample in mitigation.samples] == scales
+    assert [sample.cx_gates for sample in mitigation.samples] == [scale * baseline.cx_gates for scale in scales]
+    sampled = [sample.success for sample in mitigation.samples]
+    assert sampled[0] == baseline.success_rate(baseline.noisy)
+    assert mitigation.estimate == pytest.approx(np.polyfit(scales, sampled, deg=1)[1])
+    ideal = baseline.success_rate(baseline.ideal)
+    if error_rate == 0:
+        assert sampled == pytest.approx([ideal] * 3)
+    else:
+        assert sampled[0] > sampled[1] > sampled[2]
+        assert abs(mitigation.estimate - ideal) < abs(sampled[0] - ideal)
 
 
 def test_over_rotation_hurts():
@@ -155,9 +208,9 @@ def test_digit_marginals_start_uniform_and_converge():
 
 
 def test_aer_refuses_circuits_too_big_for_memory():
-    q = p.PRESETS["Hard"][0]                     # 39 qubits
+    grid = p.parse("...1/...3/4.12/1.34")         # 32 qubits after optimizing the oracle
     with pytest.raises(ValueError, match="fast"):
-        run_grover(q.grid, backend="aer")
+        run_grover(grid, backend="aer")
 
 
 @pytest.mark.parametrize("level", list(p.LEVELS))

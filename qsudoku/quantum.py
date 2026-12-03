@@ -2,10 +2,10 @@
 
 Encoding   : every blank cell holds a digit 1..4 in 2 qubits  (1->00, 2->01, 3->10, 4->11).
              Blank i uses qubits 2i (low bit) and 2i+1 (high bit).
-Oracle     : one helper flag qubit per rule:
-               * pair rule  : two blanks that share a row/column/box must differ
-               * clue rule  : a blank must not equal a clue that sees it
-             The oracle flips the sign when every flag is zero, then uncomputes the flags.
+Oracle     : tests Sudoku constraints reversibly and flips the sign of valid fillings.
+             Uses search wires directly for one- or two-digit clue domains, and
+             allocates helper flags for three-digit domains and overlapping peer domains.
+             Uncomputes all checks after the phase flip.
 Diffuser   : the standard inversion about the mean.
 Backends   : "aer"  - real gate-level circuit on Qiskit Aer (all qubits simulated)
              "fast" - NumPy simulation of the search register only. Same maths
@@ -16,15 +16,17 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cached_property, lru_cache
 
 import numpy as np
-from qiskit import ClassicalRegister, QuantumCircuit, QuantumRegister, transpile
+from qiskit import ClassicalRegister, QuantumCircuit, transpile
+from qiskit.circuit import Qubit
 
 from .classical import propagate
 from .runtime import run_big_stack
-from .puzzle import PEERS, Grid, blanks, is_consistent, is_solved
+from .puzzle import DIGITS, PEERS, Grid, blanks, is_consistent, is_solved
 
 AER_QUBIT_LIMIT = 18       # automatic cutoff for dense gate-level simulation
 AER_MAX_QUBITS = 30         # 2^30 amplitudes = 16 GB: beyond this Aer cannot hold the state
@@ -71,12 +73,24 @@ class SearchProblem:
 
     @property
     def clue_rules(self) -> tuple[int, ...]:
-        """Blank indices that have at least one clue rule (one flag each)."""
+        """Blank indices with at least one digit ruled out by the clues."""
         return tuple(i for i, f in enumerate(self.forbidden) if f)
+
+    @cached_property
+    def impossible_clues(self) -> bool:
+        return not is_consistent(self.grid) or any(len(f) == len(DIGITS) for f in self.forbidden)
+
+    @cached_property
+    def oracle_pairs(self) -> tuple[tuple[int, int], ...]:
+        """Only peers that could contain the same digit after the clue checks."""
+        return tuple((a, b) for a, b in self.pairs
+                     if len(self.forbidden[a] | self.forbidden[b]) < len(DIGITS))
 
     @property
     def n_flags(self) -> int:
-        return len(self.pairs) + len(self.clue_rules)
+        if self.impossible_clues:
+            return 0
+        return len(self.oracle_pairs) + sum(len(f) == 1 for f in self.forbidden)
 
     @property
     def n_qubits(self) -> int:
@@ -96,10 +110,10 @@ class SearchProblem:
             g[cell] = v
         return tuple(g)
 
-    @lru_cache(maxsize=None)
+    @lru_cache(maxsize=128)
     def solution_mask(self) -> np.ndarray:
         """Boolean array over all 4^k assignments: True where every rule holds."""
-        if not is_consistent(self.grid):
+        if self.impossible_clues:
             return np.zeros(self.space, dtype=bool)
         xs = np.arange(self.space, dtype=np.int64)
         vals = [((xs >> (2 * i)) & 3) + 1 for i in range(self.n_blanks)]
@@ -159,56 +173,70 @@ def _mcz(qc: QuantumCircuit, qubits: list) -> None:
         qc.h(qubits[-1])
 
 
-def _registers(problem: SearchProblem):
-    s = QuantumRegister(problem.n_search, "s")
-    regs = [s]
-    f = None
-    if problem.n_flags:
-        f = QuantumRegister(problem.n_flags, "f")
-        regs.append(f)
-    return s, f, regs
+def _clue_controls(qc: QuantumCircuit, bits: list[Qubit], forbidden: frozenset[int],
+                   flags: Iterator[Qubit]) -> list[Qubit]:
+    """Compute positive controls for a blank's allowed digit patterns."""
+    if len(forbidden) == 2:
+        first, second = (digit - 1 for digit in DIGITS if digit not in forbidden)
+        differing_bits = first ^ second
+        if differing_bits == 3:
+            # Both allowed patterns have the same parity. Put it in the high bit.
+            qc.cx(*bits)
+            first ^= (first & 1) << 1
+        index = 0 if differing_bits == 2 else 1
+        if not first & (1 << index):
+            qc.x(bits[index])
+        return [bits[index]]
+
+    single_forbidden = len(forbidden) == 1
+    digit = next(iter(forbidden)) if single_forbidden else next(d for d in DIGITS if d not in forbidden)
+    pattern = digit - 1
+    zeros = [q for bit, q in enumerate(bits) if not pattern & (1 << bit)]
+    if zeros:
+        qc.x(zeros)
+    if single_forbidden:
+        flag = next(flags)
+        qc.ccx(*bits, flag)
+        qc.x(flag)
+        return [flag]
+    return bits
 
 
 def build_oracle(problem: SearchProblem) -> QuantumCircuit:
-    """Mark valid assignments using one flag qubit per rule, then uncompute the flags."""
-    s, f, regs = _registers(problem)
-    qc = QuantumCircuit(*regs, name="Oracle")
-    if not is_consistent(problem.grid):
+    """Mark valid assignments and restore every wire after the phase flip."""
+    qc = QuantumCircuit(problem.n_qubits, name="Oracle")
+    if problem.impossible_clues:
         return qc
-    if f is None:
+
+    search = qc.qubits[:problem.n_search]
+    flags = iter(qc.qubits[problem.n_search:])
+    compute = qc.copy_empty_like()
+    valid_controls = []
+
+    for a, b in problem.oracle_pairs:
+        flag = next(flags)
+        qa0, qa1 = search[2 * a:2 * a + 2]
+        qb0, qb1 = search[2 * b:2 * b + 2]
+        compute.cx(qa0, qb0)
+        compute.cx(qa1, qb1)
+        compute.x([qb0, qb1])
+        compute.ccx(qb0, qb1, flag)
+        compute.x([qb0, qb1])
+        compute.cx(qa1, qb1)
+        compute.cx(qa0, qb0)
+        compute.x(flag)
+        valid_controls.append(flag)
+
+    for i in problem.clue_rules:
+        bits = search[2 * i:2 * i + 2]
+        valid_controls.extend(_clue_controls(compute, bits, problem.forbidden[i], flags))
+
+    if valid_controls:
+        qc.compose(compute, inplace=True)
+        _mcz(qc, valid_controls)
+        qc.compose(compute.inverse(), inplace=True)
+    else:
         qc.global_phase = math.pi
-        return qc
-
-    flag_bits = list(f)
-    compute = QuantumCircuit(*regs)
-
-    for rule, (a, b) in enumerate(problem.pairs):
-        qa0, qa1, qb0, qb1 = s[2 * a], s[2 * a + 1], s[2 * b], s[2 * b + 1]
-        compute.cx(qa0, qb0)
-        compute.cx(qa1, qb1)
-        compute.x([qb0, qb1])
-        compute.ccx(qb0, qb1, f[rule])
-        compute.x([qb0, qb1])
-        compute.cx(qa1, qb1)
-        compute.cx(qa0, qb0)
-
-    for rule, i in enumerate(problem.clue_rules, start=len(problem.pairs)):
-        controls = [s[2 * i], s[2 * i + 1]]
-        # Only one forbidden digit can match a cell, so this flag flips at most once.
-        for digit in sorted(problem.forbidden[i]):
-            bits = digit - 1
-            zeros = [q for bit, q in enumerate(controls) if ((bits >> bit) & 1) == 0]
-            if zeros:
-                compute.x(zeros)
-            compute.ccx(*controls, f[rule])
-            if zeros:
-                compute.x(zeros)
-
-    qc.compose(compute, inplace=True)
-    qc.x(flag_bits)
-    _mcz(qc, flag_bits)
-    qc.x(flag_bits)
-    qc.compose(compute.inverse(), inplace=True)
     return qc
 
 
@@ -225,21 +253,23 @@ def build_diffuser(n_search: int) -> QuantumCircuit:
 def build_grover_circuit(problem: SearchProblem, iterations: int, measure: bool = True,
                          boxed: bool = False) -> QuantumCircuit:
     """Full Grover circuit.  boxed=True hides Oracle/Diffuser inside labelled boxes."""
-    s, f, regs = _registers(problem)
-    creg = ClassicalRegister(problem.n_search, "c") if measure else None
-    qc = QuantumCircuit(*regs, *([creg] if creg else []), name="Grover")
-    qc.h(s)
+    qc = QuantumCircuit(problem.n_qubits, name="Grover")
+    search = qc.qubits[:problem.n_search]
+    if not search:
+        return qc
+    qc.h(search)
     mark, diff = build_oracle(problem), build_diffuser(problem.n_search)
-    all_q = list(s) + (list(f) if f is not None else [])
     for _ in range(iterations):
         if boxed:
-            qc.append(mark.to_gate(label="Oracle"), all_q)
-            qc.append(diff.to_gate(label="Diffuser"), list(s))
+            qc.append(mark.to_gate(label="Oracle"), qc.qubits)
+            qc.append(diff.to_gate(label="Diffuser"), search)
         else:
-            qc.compose(mark, all_q, inplace=True)
-            qc.compose(diff, list(s), inplace=True)
+            qc.compose(mark, inplace=True)
+            qc.compose(diff, search, inplace=True)
     if measure:
-        qc.measure(s, creg)
+        creg = ClassicalRegister(problem.n_search, "c")
+        qc.add_register(creg)
+        qc.measure(search, creg)
     return qc
 
 
@@ -350,37 +380,104 @@ class NoiseComparison:
     cx_gates: int
     ideal: dict[int, int]
     noisy: dict[int, int]
+    optimization_level: int
+    depth: int
 
     def success_rate(self, counts: dict[int, int]) -> float:
         mask = self.problem.solution_mask()
         return sum(count for x, count in counts.items() if mask[x]) / self.shots
 
 
-def _compare_aer_noise(problem: SearchProblem, error_rate: float, shots: int, seed: int) -> NoiseComparison:
+@dataclass(frozen=True)
+class NoiseSample:
+    scale: int
+    cx_gates: int
+    success: float
+
+
+@dataclass(frozen=True)
+class MitigationResult:
+    samples: tuple[NoiseSample, ...]
+    estimate: float
+
+
+def _noise_simulator(error_rate: float):
     from qiskit_aer import AerSimulator
     from qiskit_aer.noise import NoiseModel, depolarizing_error
 
-    k = optimal_iterations(problem.space, problem.n_solutions)
-    circuit = build_grover_circuit(problem, k)
-    compiled = transpile(circuit, basis_gates=["u", "cx"], optimization_level=1, seed_transpiler=seed)
-    ideal = _aer_counts(AerSimulator(method="statevector"), compiled, shots, seed)
-    noisy = ideal.copy()
+    noise = NoiseModel()
     if error_rate:
-        noise = NoiseModel()
         noise.add_all_qubit_quantum_error(depolarizing_error(error_rate, 2), ["cx"])
-        simulator = AerSimulator(method="statevector", noise_model=noise)
-        noisy = _aer_counts(simulator, compiled, shots, seed)
-    return NoiseComparison(problem, shots, k, compiled.count_ops().get("cx", 0), ideal, noisy)
+    return AerSimulator(method="statevector", noise_model=noise)
 
 
-def compare_aer_noise(problem: SearchProblem, error_rate: float, *,
-                      shots: int = 1024, seed: int = 8) -> NoiseComparison:
-    """Measure the same transpiled circuit with and without CX depolarization."""
+def _compare_aer_noise(problem: SearchProblem, error_rate: float, shots: int, seed: int,
+                       levels: tuple[int, ...]) -> list[tuple[NoiseComparison, QuantumCircuit]]:
+    iterations = optimal_iterations(problem.space, problem.n_solutions)
+    circuit = build_grover_circuit(problem, iterations)
+    ideal_simulator = _noise_simulator(0)
+    noisy_simulator = _noise_simulator(error_rate) if error_rate else None
+    results = []
+    for level in levels:
+        compiled = transpile(circuit, basis_gates=["u", "cx"], optimization_level=level, seed_transpiler=seed)
+        ideal = _aer_counts(ideal_simulator, compiled, shots, seed)
+        noisy = _aer_counts(noisy_simulator, compiled, shots, seed) if noisy_simulator else ideal.copy()
+        comparison = NoiseComparison(problem, shots, iterations, compiled.count_ops().get("cx", 0),
+                                     ideal, noisy, level, compiled.depth())
+        results.append((comparison, compiled))
+    return results
+
+
+def _validate_noise_experiment(problem: SearchProblem, error_rate: float, shots: int) -> None:
     if not 0 <= error_rate <= 1 or shots <= 0:
         raise ValueError("An error rate from 0 to 1 and positive shots are required.")
     if not 0 < problem.n_qubits <= AER_QUBIT_LIMIT:
         raise ValueError(f"The noise comparison requires 1–{AER_QUBIT_LIMIT} qubits.")
-    return run_big_stack(_compare_aer_noise, problem, error_rate, shots, seed)
+
+
+def compare_aer_noise(problem: SearchProblem, error_rate: float, *,
+                      shots: int = 1024, seed: int = 8) -> NoiseComparison:
+    """Measure the level-1 circuit with and without CX depolarization."""
+    _validate_noise_experiment(problem, error_rate, shots)
+    [(comparison, _)] = run_big_stack(_compare_aer_noise, problem, error_rate, shots, seed, (1,))
+    return comparison
+
+
+def _run_aer_noise_lab(
+    problem: SearchProblem, error_rate: float, shots: int, seed: int
+) -> tuple[list[NoiseComparison], MitigationResult]:
+    from mitiq.zne.inference import LinearFactory
+
+    results = _compare_aer_noise(problem, error_rate, shots, seed, (0, 1, 2, 3))
+    baseline, compiled = results[1]
+    samples = [NoiseSample(1, baseline.cx_gates, baseline.success_rate(baseline.noisy))]
+    simulator = _noise_simulator(error_rate)
+    unitary = compiled.remove_final_measurements(inplace=False)
+    inverse = unitary.inverse()
+    for scale in (3, 5):
+        # The extra U/U† pairs raise CX exposure without changing ideal outputs.
+        folded = compiled.copy_empty_like()
+        folded.global_phase = 0
+        for _ in range(scale // 2):
+            folded.compose(unitary, inplace=True)
+            folded.compose(inverse, inplace=True)
+        folded.compose(compiled, inplace=True)
+        counts = _aer_counts(simulator, folded, shots, seed)
+        samples.append(NoiseSample(scale, folded.count_ops().get("cx", 0), baseline.success_rate(counts)))
+
+    factory = LinearFactory(scale_factors=[sample.scale for sample in samples])
+    for sample in samples:
+        factory.push({"scale_factor": sample.scale}, sample.success)
+    estimate = MitigationResult(tuple(samples), float(factory.reduce()))
+    return [comparison for comparison, _ in results], estimate
+
+
+def run_aer_noise_lab(
+    problem: SearchProblem, error_rate: float, *, shots: int = 1024, seed: int = 8
+) -> tuple[list[NoiseComparison], MitigationResult]:
+    """Compare four transpiler levels and extrapolate the level-1 success to zero noise."""
+    _validate_noise_experiment(problem, error_rate, shots)
+    return run_big_stack(_run_aer_noise_lab, problem, error_rate, shots, seed)
 
 
 # ------------------------------------------------------------------ result ----
