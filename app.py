@@ -1,4 +1,4 @@
-"""Quantum Sudoku — one page: play the puzzle, solve it both ways, look inside Grover's search.
+"""Quantum Sudoku — play, compare solvers, and run experiments in one app.
 
 Run:  streamlit run app.py
 """
@@ -119,6 +119,11 @@ CSS = """
 header[data-testid="stHeader"]{display:none;}
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"]{display:none;}
 .block-container{max-width:1180px; padding:1.6rem 1.5rem 5rem;}
+.app-brand{display:flex; align-items:center; gap:.75rem;}
+.app-brand svg{flex:none;}
+.app-brand h1{font-size:1.65rem; font-weight:700; letter-spacing:-.02em; margin:0; padding:0; line-height:1.1;}
+.st-key-app_tab [role="tab"]{font-weight:600; min-height:2.75rem; padding-inline:clamp(.65rem,2vw,1.2rem);}
+.st-key-app_tab [role="tab"][aria-selected="true"]{color:var(--qubit);}
 iframe[title="app.qsudoku_board"]{display:block;}
 .stApp .muted{color:var(--ink2);} .stApp .small{font-size:.85rem;}
 [data-testid="stHeaderActionElements"]{display:none;}
@@ -142,12 +147,15 @@ iframe[title="app.qsudoku_board"]{display:block;}
 .note-warn{border-color:var(--amber);}
 
 /* ---------- sections ---------- */
-.rule{border:0; border-top:1px solid var(--line); margin:2.4rem 0 0;}
 .sec{margin:1.2rem 0 .7rem;}
 .sec h2{font-size:1.75rem; font-weight:600; letter-spacing:-.01em; margin:0; padding:0;}
 .panel{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:1.25rem 1.4rem;}
 .panel h3{font-size:1.1rem; font-weight:600; margin:0 0 1rem; padding:0;}
 .panel .row{display:flex; gap:1.6rem; align-items:flex-start; flex-wrap:nowrap;}
+.puzzle-context{display:flex; align-items:center; gap:1rem; margin-bottom:.9rem;}
+.puzzle-context .mg{--mini-cell:1.45rem; font-size:.87rem;}
+.puzzle-context h3{margin:0 0 .2rem;}
+.puzzle-context p{margin:0;}
 .comparison-summary{margin:1rem 0 .8rem;}
 .comparison-summary.duo{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5rem;}
 .comparison-summary.duo > div + div{border-left:1px solid var(--line); padding-left:1.5rem;}
@@ -232,22 +240,22 @@ def win_dialog(game: Game, score: int) -> None:
         st.rerun()
 
 
-def play_area() -> None:
+def play_area(active: bool) -> None:
     g: Game = ss.game
-    g.resume()
     props = board_props(g, ss.ui)
     props["level"] = g.puzzle.level
+    props["running"] = active and props["running"]
     board_component(props=props, key="board", on_change=on_board, default=None)
     score = props["score"]
-    if score is not None and ss.get("win_dialog_game") != ss.ui.game_no:
+    if active and score is not None and ss.get("win_dialog_game") != ss.ui.game_no:
         ss.win_dialog_game = ss.ui.game_no
         win_dialog(g, score)
 
 
-def solve_section() -> None:
-    grid = ss.game.puzzle.grid
-    st.markdown('<hr class="rule">', unsafe_allow_html=True)
-    head, opts = st.columns([5, 1.3], vertical_alignment="bottom")
+def solve_section(active: bool) -> None:
+    puzzle = ss.game.puzzle
+    grid = puzzle.grid
+    head, opts = st.columns([5, 1.3], vertical_alignment="center")
     head.markdown(R.section_head("Solver comparison"), unsafe_allow_html=True)
     with opts.popover("Settings", use_container_width=True):
         cpr = st.toggle("Prune before backtracking", value=False,
@@ -262,6 +270,15 @@ def solve_section() -> None:
             backend = "fast"
             st.caption(f"NumPy selected for this {n_q}-qubit circuit.")
 
+    if not active:
+        return
+
+    st.markdown(
+        '<div class="panel puzzle-context">' + R.mini_grid(grid)
+        + f'<div><h3>Current puzzle · {R.esc(puzzle.level)}</h3>'
+        f'<p class="muted">{puzzle.n_blanks} blanks. Both solvers start from these clues.</p></div></div>',
+        unsafe_allow_html=True,
+    )
     with st.spinner("Solving…"):
         cl, gr = solve_both(grid, cpr, gpr, backend)
     sp = gr.problem
@@ -335,10 +352,8 @@ def replay(grid: pz.Grid, trace, upto: int) -> tuple[pz.Grid, str]:
 
 def circuit_section() -> None:
     grid = ss.game.puzzle.grid
-    st.markdown('<hr class="rule">', unsafe_allow_html=True)
     sp = SearchProblem.from_grid(grid)
     k = optimal_iterations(sp.space, max(sp.n_solutions, 1))
-    st.markdown(R.section_head("Grover circuit"), unsafe_allow_html=True)
     expand = st.toggle("Show oracle gates", value=False,
                        help="The oracle marks valid fillings, then resets the helper qubits.")
     image, display_width = circuit_png(grid, expand)
@@ -364,10 +379,9 @@ def circuit_section() -> None:
     }
     st.table(pd.DataFrame(resources).set_index("Resource"))
     st.caption("Gate counts and depth are estimated from one transpiled round.")
-    noise_section()
 
 
-def noise_section() -> None:
+def noise_section(active: bool) -> None:
     puzzle = ss.game.puzzle
     holes = pz.blanks(puzzle.grid)[:2]
     grid = tuple(0 if i in holes else digit for i, digit in enumerate(puzzle.solution))
@@ -376,6 +390,8 @@ def noise_section() -> None:
         with st.form("aer_noise"):
             error = st.slider("CX error rate (%)", 0.0, 2.0, 0.5, 0.1)
             submitted = st.form_submit_button("Run experiment")
+        if not active:
+            return
         key = (grid, error)
         if submitted:
             with st.spinner("Comparing optimization levels and fitting ZNE…"):
@@ -419,11 +435,20 @@ def noise_section() -> None:
         } for sample in mitigation.samples]).set_index("Noise scale"))
 
 
-def levels_section() -> None:
-    st.markdown('<hr class="rule">', unsafe_allow_html=True)
-    head, opts = st.columns([5, 1.3], vertical_alignment="bottom")
-    head.markdown(R.section_head("Solver benchmark"), unsafe_allow_html=True)
-    n = opts.select_slider("Puzzles per level", [3, 5, 10], value=5)
+def levels_section(active: bool) -> None:
+    st.markdown(R.section_head("Solver benchmark"), unsafe_allow_html=True)
+    with st.form("solver_benchmark"):
+        opts, action = st.columns([3, 1], vertical_alignment="bottom")
+        n = opts.select_slider("Puzzles per level", [3, 5, 10], value=5)
+        submitted = action.form_submit_button("Run benchmark", width="stretch")
+    if not active:
+        return
+    if submitted:
+        ss.benchmark_size = n
+    n = ss.get("benchmark_size")
+    if n is None:
+        return
+    st.caption(f"{n} puzzles per difficulty level")
     with st.spinner("Solving puzzles…"):
         st.markdown(R.bench_table(bench_rows(n)), unsafe_allow_html=True)
 
@@ -432,10 +457,31 @@ def levels_section() -> None:
 def main() -> None:
     init_state()
     st.markdown(CSS, unsafe_allow_html=True)
-    play_area()
-    solve_section()
-    circuit_section()
-    levels_section()
+    st.markdown('''<div class="app-brand">
+      <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="35" height="35" rx="9" fill="#161B3D" />
+        <rect x="8" y="8" width="9.5" height="9.5" rx="2" fill="#FFFFFF" />
+        <rect x="20.5" y="8" width="9.5" height="9.5" rx="2" fill="#3E5BDB" />
+        <rect x="8" y="20.5" width="9.5" height="9.5" rx="2" fill="#3E5BDB" />
+        <rect x="20.5" y="20.5" width="9.5" height="9.5" rx="2" fill="#E08A2E" />
+      </svg><h1>Quantum Sudoku</h1></div>''', unsafe_allow_html=True)
+    play, compare, experiments = st.tabs(["Play", "Compare", "Experiments"],
+                                         key="app_tab", on_change="rerun")
+    if play.open:
+        ss.game.resume()
+    else:
+        ss.game.pause()
+    with play:
+        play_area(play.open)
+    with compare:
+        solve_section(compare.open)
+    with experiments:
+        circuit = st.expander("Grover circuit", key="circuit_details", on_change="rerun")
+        if experiments.open and circuit.open:
+            with circuit:
+                circuit_section()
+        noise_section(experiments.open)
+        levels_section(experiments.open)
 
 
 main()

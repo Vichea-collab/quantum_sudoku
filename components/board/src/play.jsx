@@ -4,32 +4,20 @@ import {marginals, pct} from "./grover";
 const LEVELS = ["Easy", "Medium", "Hard"];
 const DIGITS = [1, 2, 3, 4];
 
-export function BoardHeader({level, onNewGame}) {
+export function PuzzleControls({level, onNewGame}) {
   return (
-    <header className="bar">
-      <div className="brand">
-        <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
-          <rect x="1.5" y="1.5" width="35" height="35" rx="9" fill="#161B3D" />
-          <rect x="8" y="8" width="9.5" height="9.5" rx="2" fill="#FFFFFF" />
-          <rect x="20.5" y="8" width="9.5" height="9.5" rx="2" fill="#3E5BDB" />
-          <rect x="8" y="20.5" width="9.5" height="9.5" rx="2" fill="#3E5BDB" />
-          <rect x="20.5" y="20.5" width="9.5" height="9.5" rx="2" fill="#E08A2E" />
-        </svg>
-        <h1>Quantum Sudoku</h1>
+    <nav className="pickers" aria-label="Choose a puzzle">
+      <div className="seg" role="radiogroup" aria-label="Level" id="levels">
+        {LEVELS.map(option => (
+          <button key={option} role="radio" aria-label={`Level ${option}`} aria-checked={option === level}
+                  onClick={() => { if (option !== level) onNewGame(option); }}>
+            {option}
+          </button>
+        ))}
       </div>
-      <nav className="pickers" aria-label="Choose a puzzle">
-        <div className="seg" role="radiogroup" aria-label="Level" id="levels">
-          {LEVELS.map(option => (
-            <button key={option} role="radio" aria-label={`Level ${option}`} aria-checked={option === level}
-                    onClick={() => { if (option !== level) onNewGame(option); }}>
-              {option}
-            </button>
-          ))}
-        </div>
-        <button className="btn-primary" id="newgame" title="Generate a random puzzle at this level"
-                onClick={() => onNewGame(level)}>New game</button>
-      </nav>
-    </header>
+      <button className="btn-primary" id="newgame" title="Generate a random puzzle at this level"
+              onClick={() => onNewGame(level)}>New game</button>
+    </nav>
   );
 }
 

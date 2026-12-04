@@ -1,6 +1,6 @@
 import {createRoot} from "react-dom/client";
 import {GroverPanel} from "./grover";
-import {BoardHeader, PlayPanel, PuzzleBoard} from "./play";
+import {PlayPanel, PuzzleBoard, PuzzleControls} from "./play";
 
 const root = createRoot(document.getElementById("root"));
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -25,7 +25,7 @@ function render() {
   if (!board) return;
   const search = activeSearch();
   root.render(<>
-    <BoardHeader level={board.level} onNewGame={level => act("new", {level})} />
+    <PuzzleControls level={board.level} onNewGame={level => act("new", {level})} />
     <main className="stage">
       <PuzzleBoard board={board} lens={lens} search={search} rounds={rounds} selected={selected} won={won}
                    onSelect={selectCell} onLens={setLens} />

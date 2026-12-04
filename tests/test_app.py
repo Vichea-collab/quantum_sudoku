@@ -20,7 +20,13 @@ def page_text(at):
     return " ".join(m.value for m in at.markdown)
 
 
-def test_single_page_renders_every_section_without_clicks(monkeypatch):
+def open_tab(at, label):
+    at.session_state["app_tab"] = label
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_tabs_only_compute_results_when_requested(monkeypatch):
     generated = new_puzzle("Easy", seed=17)
 
     def generate(level, seed=None):
@@ -31,26 +37,50 @@ def test_single_page_renders_every_section_without_clicks(monkeypatch):
     monkeypatch.setattr("qsudoku.puzzle.new_puzzle", generate)
     at = fresh()
     assert at.session_state.game.puzzle == generated
-    text = page_text(at)
-    for heading in ("Solver comparison", "Grover circuit", "Solver benchmark",
-                    "Backtracking", "Grover's search", "Estimates for 12 rounds"):
-        assert heading in text
-    assert 'class="bench"' in text                      # benchmark computed automatically
+    assert at.session_state.app_tab == "Play"
+    assert [tab.label for tab in at.tabs] == ["Play", "Compare", "Experiments"]
+    assert "Digits tried" not in page_text(at)
+    assert "Grover circuit diagram" not in page_text(at)
+    assert 'class="bench"' not in page_text(at)
     assert len(at.sidebar) == 0
 
+    open_tab(at, "Compare")
+    text = page_text(at)
+    for heading in ("Current puzzle · Easy", "Backtracking", "Grover's search", "Digits tried"):
+        assert heading in text
 
-def test_board_actions_change_the_game():
+    open_tab(at, "Experiments")
+    assert "Digits tried" not in page_text(at)
+    assert "Grover circuit diagram" not in page_text(at)
+    assert 'class="bench"' not in page_text(at)
+    at.session_state.circuit_details = True
+    at.run()
+    assert not at.exception
+    assert "Grover circuit diagram" in page_text(at)
+    assert "Estimates for 12 rounds" in page_text(at)
+    next(button for button in at.button if button.label == "Run benchmark").click().run()
+    assert not at.exception
+    assert 'class="bench"' in page_text(at)
+
+
+def test_board_progress_survives_switching_tabs():
     at = fresh()
     g = at.session_state.game
     cell = next(i for i, v in enumerate(g.values) if v == 0)
     apply_action(g, at.session_state.ui, {"type": "digit", "digit": g.puzzle.solution[cell],
                                          "sel": cell, "nonce": 1})
-    at.run()
-    assert at.session_state.game.values[cell] == g.puzzle.solution[cell] and not at.exception
+    open_tab(at, "Compare")
+    paused_at = g.elapsed
+    open_tab(at, "Experiments")
+    assert g.elapsed == paused_at
+    open_tab(at, "Play")
+    assert at.session_state.game.puzzle == g.puzzle
+    assert at.session_state.game.values[cell] == g.puzzle.solution[cell]
 
 
 def test_circuit_above_aer_cutoff_uses_fast_backend_and_hides_simulator_choice():
     at = fresh()
+    open_tab(at, "Compare")
     assert any(r.label == "Grover simulator" for r in at.radio)      # offered on Easy
     at.session_state.game = Game(PRESETS["Hard"][0])
     at.run()
@@ -61,6 +91,7 @@ def test_circuit_above_aer_cutoff_uses_fast_backend_and_hides_simulator_choice()
 
 def test_settings_change_reruns_comparison():
     at = fresh()
+    open_tab(at, "Compare")
     at.toggle[0].set_value(True).run()                   # backtracking with pruning
     assert not at.exception
     assert "Digits tried" in page_text(at)
@@ -68,6 +99,7 @@ def test_settings_change_reruns_comparison():
 
 def test_aer_noise_experiment_shows_transpiler_levels_and_mitigation():
     at = fresh()
+    open_tab(at, "Experiments")
     next(button for button in at.button if button.label == "Run experiment").click().run()
     assert not at.exception
     assert [metric.label for metric in at.metric] == ["Ideal success", "Noisy success", "ZNE estimate"]

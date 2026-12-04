@@ -28,24 +28,21 @@ npm ci --prefix components/board
 npm run build --prefix components/board
 ```
 
-## The app (one page)
+## The app
 
-Everything follows the puzzle you are playing.
+Play, Compare, and Experiments share the active puzzle. Your progress is saved within the session, and the timer pauses while you visit another tab.
 
-**At the top: one board, two views.**
+**Play** has one board with two views.
 
 - **Your board.** The app starts with a random Easy puzzle. Choose Easy, Medium, or Hard for a puzzle with 4, 6, or 8 empty cells. **New game** draws another puzzle at the current level. Play with the mouse or the keyboard: arrows move, 1–4 fill, N notes, Backspace erase, Z undo, H hint. Notes show as a 2×2 grid. Hints explain *why*. **Quantum hint** runs Grover on your current board and reveals a cell. Three mistakes allowed; the board lights up when you win.
 
   Win scores start at 100 points per blank. The final score deducts one point per second, 50 per mistake, and 75 per hint, down to zero.
 - **Grover's view** (press G). The board's pencil marks show the probability of each digit after *k* rounds. Drag the rounds slider, click the curve, or press ▶. **Reset** prepares the uniform state. **Step** applies the oracle, then the diffuser, and measures after the optimal number of rounds. The oracle changes phases, so the visible probabilities update after the diffuser. **Measure** samples the current round and displays a vertical histogram of bitstrings. Large searches group lower-frequency outcomes under Other.
 
-**Below, computed automatically:**
-
-| Section | What it shows |
+| Tab | What it shows |
 |---|---|
-| **Solver comparison** | Backtracking and Grover on the same puzzle, with answers, search effort, success rates, and a backtracking replay. Settings cover pruning and simulator. |
-| **Grover circuit** | Inspect the Qiskit gates, qubit counts, gate counts, and depth. The Aer noise experiment compares optimization levels 0–3 and estimates mitigated success with Mitiq's linear zero-noise extrapolation. |
-| **Solver benchmark** | A batch of random puzzles per level solved both ways. |
+| **Compare** | Backtracking and Grover on the same original clues, with answers, search effort, success rates, and a backtracking replay. Settings cover pruning and simulator. |
+| **Experiments** | Open **Grover circuit** to inspect gates and resource estimates. Run the **Aer noise experiment** to compare transpiler optimization levels and see Mitiq's zero-noise estimate. Use **Run benchmark** to solve a batch of random puzzles with both solvers. |
 
 Design: IBM Plex Sans (Qiskit's typeface), the colours from the proposal slides (navy, qubit blue, measurement amber, oracle magenta), HTML/SVG charts that match the page, and a layout that works down to phone width.
 
