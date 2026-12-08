@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 
-from qsudoku import puzzle as p
-from qsudoku.game import Game
-from qsudoku.play import UiState, apply_action, board_props
+from qsudoku.classical_solver import puzzle as p
+from qsudoku.classical_solver.game import Game
+from qsudoku.ui.play import UiState, apply_action, board_props
 
 
 def setup(level="Easy"):
@@ -124,7 +124,7 @@ def test_incorrect_entries_stay_visible_until_corrected():
 
 
 def test_lens_props_follow_the_current_board():
-    from qsudoku.play import lens_props
+    from qsudoku.ui.play import lens_props
     g, ui = setup()
     lens = lens_props(g)
     assert lens["N"] == 256 and lens["M"] == 1 and lens["kOpt"] == 12 and len(lens["blanks"]) == 4
@@ -141,7 +141,7 @@ def test_lens_props_follow_the_current_board():
 
 
 def test_measure_action_stores_result_for_the_board():
-    from qsudoku.quantum import run_grover
+    from qsudoku.simulation.grover import run_grover
     g, ui = setup()
     fn = lambda grid, k: run_grover(grid, iterations=k, backend="fast", seed=1)
     apply_action(g, ui, {"nonce": 1, "type": "measure", "k": 12, "sel": None}, measure=fn)
@@ -164,7 +164,7 @@ def test_measure_action_stores_result_for_the_board():
 
 
 def test_small_measurement_histogram_includes_zero_count_outcomes():
-    from qsudoku.quantum import run_grover
+    from qsudoku.simulation.grover import run_grover
     g, ui = setup()
     for cell in p.blanks(g.puzzle.grid)[:2]:
         g.place(cell, g.puzzle.solution[cell])
@@ -178,7 +178,7 @@ def test_small_measurement_histogram_includes_zero_count_outcomes():
 
 
 def test_new_game_request_validates_and_dedupes():
-    from qsudoku.play import new_game_request
+    from qsudoku.ui.play import new_game_request
     ui = UiState()
     assert new_game_request(ui, {"type": "new", "level": "Hard", "nonce": 5}) == "Hard"
     assert new_game_request(ui, {"type": "new", "level": "Hard", "nonce": 5}) is None

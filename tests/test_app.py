@@ -2,9 +2,9 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from qsudoku.game import Game
-from qsudoku.play import apply_action
-from qsudoku.puzzle import PRESETS, new_puzzle
+from qsudoku.classical_solver.game import Game
+from qsudoku.classical_solver.puzzle import PRESETS, new_puzzle
+from qsudoku.ui.play import apply_action
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -34,7 +34,7 @@ def test_tabs_only_compute_results_when_requested(monkeypatch):
             return generated
         return new_puzzle(level, seed=seed)
 
-    monkeypatch.setattr("qsudoku.puzzle.new_puzzle", generate)
+    monkeypatch.setattr("qsudoku.classical_solver.puzzle.new_puzzle", generate)
     at = fresh()
     assert at.session_state.game.puzzle == generated
     assert at.session_state.app_tab == "Play"
@@ -95,6 +95,16 @@ def test_settings_change_reruns_comparison():
     at.toggle[0].set_value(True).run()                   # backtracking with pruning
     assert not at.exception
     assert "Digits tried" in page_text(at)
+
+
+def test_replay_backtracking_step_updates_in_place():
+    at = fresh()
+    open_tab(at, "Compare")
+    slider = next(s for s in at.slider if s.label == "Replay step")
+    target = min(3, int(slider.max))
+    slider.set_value(target).run()
+    assert not at.exception
+    assert f"Step {target} of {int(slider.max)}" in page_text(at)
 
 
 def test_aer_noise_experiment_shows_transpiler_levels_and_mitigation():

@@ -1,0 +1,60 @@
+Group 7 - Quantum Sudoku Solver
+Code responsibilities by file
+
+Member responsibilities
+- Chhoeun Venghourt - puzzle generation, classical backtracking, game rules,
+   runtime, and solver benchmarks (qsudoku/classical_solver/).
+- Luch Tithvichea - two-qubit cell encoding, reversible oracle, diffuser,
+   and Grover circuit design (qsudoku/quantum_circuit/).
+- Heng Hakley - Streamlit app, React board, Grover's View, play controller,
+   visualization, notebook, and pytest suite (qsudoku/ui/ for Python UI helpers).
+- Keng Puthearith - Aer and NumPy simulation, circuit statistics, and noise
+   mitigation (qsudoku/simulation/).
+
+Sources
+1. Quantum_Sudoku_Solver-Report.pdf, section 1.5 (printed page 3).
+2. Group7-Quantum_Sudoku_Solver_Slide.pdf, slide 2.
+
+quantum_sudoku/
+├── .streamlit/
+│   └── config.toml                         # Heng Hakley
+├── app.py                                  # Heng Hakley
+├── components/
+│   └── board/                              # Heng Hakley
+│       ├── board.bundle.js                 # Heng Hakley
+│       ├── index.html                      # Heng Hakley
+│       ├── package-lock.json               # Heng Hakley
+│       ├── package.json                    # Heng Hakley
+│       └── src/
+│           ├── grover.jsx                  # Heng Hakley
+│           ├── index.jsx                   # Heng Hakley
+│           └── play.jsx                    # Heng Hakley
+├── notebooks/
+│   └── Quantum_Sudoku.ipynb                # Heng Hakley
+├── qsudoku/
+│   ├── classical_solver/                   # Chhoeun Venghourt
+│   │   ├── __init__.py                     # Chhoeun Venghourt
+│   │   ├── compare.py                      # Chhoeun Venghourt
+│   │   ├── game.py                         # Chhoeun Venghourt
+│   │   ├── puzzle.py                       # Chhoeun Venghourt
+│   │   ├── runtime.py                      # Chhoeun Venghourt
+│   │   └── solver.py                       # Chhoeun Venghourt
+│   ├── quantum_circuit/                    # Luch Tithvichea
+│   │   ├── __init__.py                     # Luch Tithvichea
+│   │   └── grover.py                       # Luch Tithvichea
+│   ├── simulation/                         # Keng Puthearith
+│   │   ├── __init__.py                     # Keng Puthearith
+│   │   ├── grover.py                       # Keng Puthearith
+│   │   └── noise.py                        # Keng Puthearith
+│   └── ui/                                 # Heng Hakley
+│       ├── __init__.py                     # Heng Hakley
+│       ├── play.py                         # Heng Hakley
+│       ├── render.py                       # Heng Hakley
+│       └── viz.py                          # Heng Hakley
+└── tests/
+    ├── conftest.py                         # Heng Hakley
+    ├── test_app.py                         # Heng Hakley
+    ├── test_classical.py                   # Heng Hakley
+    ├── test_game.py                        # Heng Hakley
+    ├── test_play.py                        # Heng Hakley
+    └── test_quantum.py                     # Heng Hakley

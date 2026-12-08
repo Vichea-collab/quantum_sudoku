@@ -1,5 +1,5 @@
-from qsudoku import puzzle as p
-from qsudoku.classical import propagate, solve
+from qsudoku.classical_solver import puzzle as p
+from qsudoku.classical_solver.solver import propagate, solve
 
 
 def test_presets_unique_and_blank_counts():

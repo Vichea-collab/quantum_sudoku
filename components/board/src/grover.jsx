@@ -18,7 +18,8 @@ export function marginals(search, rounds) {
 }
 
 export function pct(value) {
-  return value >= 0.999 && value < 1 ? "99.9%" : `${(100 * value).toFixed(value < 0.1 ? 2 : 1)}%`;
+  if (value >= 0.999 && value < 1) return `${Math.min(99.99, 100 * value).toFixed(2)}%`;
+  return `${(100 * value).toFixed(value < 0.1 ? 2 : 1)}%`;
 }
 
 const roundUnit = rounds => rounds === 1 ? "round" : "rounds";

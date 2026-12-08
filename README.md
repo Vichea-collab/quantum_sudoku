@@ -1,136 +1,81 @@
 # Quantum Sudoku Solver
 
-A playable 4×4 Sudoku web application, Jupyter research notebook, and experimental testbed comparing **classical backtracking** against **Grover's quantum search** built with Qiskit, Qiskit Aer, Mitiq, Streamlit, and React.
+Play 4×4 Sudoku, compare classical backtracking with Grover’s search on the same puzzle, and explore how gate noise affects Grover’s success rate. The project includes a Streamlit app with a React board and a Jupyter notebook that walks through the algorithms and experiments.
 
 Group 7 · Quantum Computing
 
----
+## Quick start
 
-## Tech Stack
-
-- **Quantum & Simulation:** Python 3.12, Qiskit (`2.6.1`), Qiskit Aer (`0.18.0`), Mitiq (`1.1.0`), NumPy (`2.2.6`), Matplotlib (`3.11.2`)
-- **Web Application & UI:** Streamlit (`1.67.0`), React (`19.3.1`), React DOM (`19.3.1`), `esbuild` (`0.28.2`), HTML/CSS/SVG
-- **Analysis & QA:** JupyterLab (`4.6.6`), pandas (`2.3.3`), pytest (`9.2.0`) — **70 passing tests**
-
----
-
-## Set up
-
-Use **Python 3.12** for Qiskit, Qiskit Aer, and the Mitiq Zero-Noise Extrapolation (ZNE) lab.
+Install **Python 3.12** and run the following from the repository root. The Python dependencies are pinned in [requirements.txt](requirements.txt).
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m streamlit run app.py
 ```
 
-## Run it
+Open the local URL that Streamlit prints. On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\Scripts\python.exe` for the Python commands.
 
-Run these commands from the project root:
+Open [the demo mode](http://localhost:8501/?demo=1) to use the Easy 1, Medium 1, and Hard 1 presets from the report. Run the solver benchmark in Experiments to reproduce the 30-puzzle result. For the reported noise result, select Easy and run the Aer noise experiment at 0.5% CX error.
+
+### Notebook and tests
+
+Launch JupyterLab from the repository root, then open [Quantum_Sudoku.ipynb](notebooks/Quantum_Sudoku.ipynb) with the Python 3 kernel from `.venv`.
 
 ```bash
-.venv/bin/streamlit run app.py        # launch the web app
-.venv/bin/jupyter lab notebooks/      # open the walkthrough notebook (Quantum_Sudoku.ipynb)
-.venv/bin/python -m pytest -q tests   # run the automated test suite (70 tests)
+.venv/bin/python -m jupyterlab notebooks/
 ```
 
-Streamlit serves the compiled React board bundle (`components/board/board.bundle.js`). Rebuild it after editing JSX files in `components/board/src/`:
+Run the solver, game, and Streamlit integration tests with pytest.
+
+```bash
+.venv/bin/python -m pytest -q tests
+```
+
+### Rebuild the React board
+
+The compiled bundle is included in the repository, so the app runs with the Python setup above. Install Node.js and npm to rebuild the bundle after editing [the board source](components/board/src/).
 
 ```bash
 npm ci --prefix components/board
 npm run build --prefix components/board
 ```
 
----
+## Using the app
 
-## The App (`Play` · `Compare` · `Experiments`)
+- **Play** starts with a random Easy puzzle. Select Easy (4 blanks), Medium (6 blanks), or Hard (8 blanks) to generate a new puzzle with a unique solution. With the board focused, use the arrow keys to move, `1`–`4` to enter a digit, `N` for notes, `Backspace` to erase, `Z` to undo, and `H` for a rule-based hint. **Quantum hint** simulates Grover’s search on the current board and fills one cell when it measures a valid solution. The third mistake ends the game. The timer pauses when you leave the Play tab. A win earns 100 points per starting blank, minus 1 per second, 50 per mistake, and 75 per hint, down to a minimum of 0.
+- **Grover’s view** is available from Play with `G` when the board has focus. Move the round slider or click the success-probability curve to see how each digit’s probability changes. **Step** walks through preparation, oracle, diffuser, and measurement. **Reset** returns to the uniform starting state, and **Measure** draws a 1,024-shot histogram for the selected round count.
+- **Compare** runs both solvers from the current puzzle’s original clues. It shows their solutions, digit tries, oracle queries, and simulated success rates. Use **Replay backtracking** to inspect the search step by step. **Settings** contains the optional pruning controls and the simulator selector for smaller circuits.
+- **Experiments** shows the circuit, its expanded oracle, and transpiled gate and depth estimates. The Aer noise experiment compares optimization levels 0–3 on a two-blank subproblem and uses Mitiq to estimate zero-noise success from 1×, 3×, and 5× circuit folds. The solver benchmark compares both solvers and a blind-guessing baseline across 3, 5, or 10 puzzles per difficulty.
 
-`Play`, `Compare`, and `Experiments` share the active puzzle across a three-tab Streamlit interface (`app.py`). Progress is preserved within the session, and the timer pauses automatically when you switch tabs.
+## How Grover’s search works here
 
-### 1. Play Tab (React Board + Grover's View)
-- **Your board:** Starts with a random **Easy** (4 blanks), **Medium** (6 blanks), or **Hard** (8 blanks) puzzle. Play with mouse or keyboard (`Arrows` move, `1–4` fill, `N` notes, `Backspace` erase, `Z` undo, `H` rule hint, **Quantum hint** runs Grover on the current board and reveals one cell). Three mistakes are allowed, and solving opens a win-summary dialog.
-  - Win scoring starts at 100 points per blank, minus 1 point per second, 50 per mistake, and 75 per hint (floored at 0).
-- **Grover's view** (press `G`): Visualizes closed-form per-cell digit probabilities after *k* Grover rounds. Scrub the slider, click the success probability curve, press ▶ to animate, **Step** through *H / Oracle / Diffuser / Measure*, **Reset** to uniform superposition, or click **Measure** for a 1,024-shot histogram.
+Each blank is encoded in two search qubits (`1 → 00`, `2 → 01`, `3 → 10`, `4 → 11`), so a puzzle with *b* blanks has 4ᵇ candidate fillings. The reversible oracle flips the phase of valid fillings. It uses helper qubits for three-digit clue checks and for pairs of blanks in the same row, column, or box that could still share a digit. It then uncomputes those helpers back to |0⟩. The diffuser amplifies the marked states through inversion about the mean.
 
-### 2. Compare Tab
-- Side-by-side comparison of **Backtracking** and **Grover's search** on the same starting clues, showing solutions, digit tries / oracle queries, success rates, log-scale search effort, settings (classical/Grover pruning toggle and simulator selection), and an interactive **Replay backtracking** step slider.
+For the app’s unique-solution puzzles, the default search uses 12, 50, or 201 Grover rounds for Easy, Medium, or Hard, respectively. Both pruning options start off. If you enable **Prune before Grover**, classical Sudoku rules fill any cells they can determine before the search. The simulator counts valid fillings classically to choose the round count, which depends on the number of solutions.
 
-### 3. Experiments Tab
-- **Grover circuit:** Toggle between the boxed (`H | Oracle | Diffuser | Measure`) and expanded gate-level oracle circuit, plus transpiled qubit/CX gate/depth estimates for the full round count.
-- **Aer noise experiment (Mitiq ZNE lab):** Simulates a 2-blank subproblem under configurable CX depolarizing noise (`0.0%–2.0%`), compares Qiskit transpiler optimization levels **0–3**, and runs Mitiq's `LinearFactory` Zero-Noise Extrapolation across **1×, 3×, and 5×** unitary circuit folding.
-- **Solver benchmark:** Solves batches of 3, 5, or 10 random puzzles per difficulty tier across both solvers and blind guessing.
+| Simulator | What it does | Default selection |
+| --- | --- | --- |
+| `aer` | Simulates gates on the search and helper qubits with Qiskit Aer | Up to 18 total qubits |
+| `fast` | Computes exact search-register probabilities with NumPy and samples measurements from them | Above 18 total qubits |
 
----
+The NumPy simulator supports up to 10 blanks (1,048,576 candidate fillings). The tests check oracle phase marking and helper reset on an Easy preset and compare Qiskit statevector probabilities with NumPy results across several round counts.
 
-## How the Quantum Solver Works
+## Example results
 
-- **Encoding:** Each blank cell holds digits `1–4` in 2 qubits (`1→00`, `2→01`, `3→10`, `4→11`), spanning `2b` search qubits and `4^b` candidate fillings.
-- **Domain-Aware Reversible Phase Oracle:**
-  - Reuses the 2-qubit search wires directly for clue constraints with **1 or 2 allowed digits** (`_clue_controls`).
-  - Allocates helper flag qubits only for blanks with **3 allowed digits** and overlapping peer pairs (`oracle_pairs`, where allowed digit domains intersect).
-  - Applies multi-controlled *Z* when every check passes, then reverses all compute gates to restore every helper flag to `|0⟩`.
-- **Diffuser & Rounds:** Inversion about the mean (`H → X → MCZ → X → H`) repeated `round(π/(4θ) − ½)` times with `sin θ = √(M/N)` (**12 / 50 / 201** rounds for Easy / Medium / Hard).
+- In demo mode, both solvers solve **all 30 benchmark puzzles**. Backtracking takes **9–26 digit tries** per puzzle with pruning off, averaging **11.3**, **17.3**, and **22.8** tries for Easy, Medium, and Hard.
+- For Hard puzzles without pruning, Grover uses **201 oracle queries** with **over 99.9% ideal success**, compared with **32,768.5 guesses** on average for blind search without replacement. Grover’s quadratic speedup applies to unstructured search over candidate fillings. Digit tries and oracle queries measure different operations.
+- With the first two blanks of Easy 1, the level-1 circuit has **84 CX gates**. At **0.5% CX depolarizing noise** and **1,024 shots** per circuit, measured success goes from **96.1%** with ideal gates to **66.0%** with noise. Mitiq’s linear zero-noise extrapolation estimates **75.1%**.
 
----
+## Repository layout
 
-## Dual Simulation Backends
+| Path | Contents |
+| --- | --- |
+| [app.py](app.py) | Streamlit app and its three tabs |
+| [components/board/](components/board/) | React board, Grover visualization, and compiled bundle |
+| [qsudoku/](qsudoku/) | Puzzle generation, game logic, solvers, benchmarks, and plots |
+| [notebooks/](notebooks/) | Interactive walkthrough and experiment results |
+| [tests/](tests/) | Unit and Streamlit integration tests |
+| [docs/](docs/) | Project report and diagrams |
 
-| Backend | What it simulates | When selected |
-|---|---|---|
-| `aer` | Gate-level circuit (search + helper qubits) on Qiskit Aer | `auto` up to **18 total qubits** (Easy 1: `10q`, Medium 1: `16q`) |
-| `fast` | Exact search-register amplitudes with NumPy | Circuits above 18 qubits (Hard 1: `30q`) |
-
-Unit tests verify `build_oracle` uncomputation across every assignment and confirm that Qiskit `Statevector` circuit probabilities match NumPy `simulate_fast` within `1e-9`.
-
----
-
-## What the Numbers Say
-
-Classical backtracking with constraint propagation solves 4×4 Sudoku presets and benchmark puzzles in roughly **9–26 digit tries** by exploiting row, column, and 2×2 box structure directly. Grover's quadratic speedup applies to unstructured black-box search (**201 oracle queries** vs. **32,768 average blind guesses** on Hard, with `>99.9%` ideal success at `k_opt`). Under depolarizing gate noise on a two-blank subproblem (`84` CX gates at optimization level 1, `0.5%` CX error), Aer measured success drops from **96.1%** (ideal) to **66.0%**, while Mitiq linear ZNE extrapolates a mitigated estimate of **75.1%**.
-
----
-
-## Repository Layout
-
-```text
-quantum_sudoku/
-  app.py                              Three-tab Streamlit web application (Play, Compare, Experiments)
-  components/board/
-    package.json                      React 19 + esbuild build configuration
-    index.html                        Custom component host HTML/CSS
-    board.bundle.js                   Compiled React bundle served by Streamlit
-    src/                              React source (index.jsx, play.jsx, grover.jsx)
-  qsudoku/
-    puzzle.py                         4x4 grid model, peer units, generator, presets
-    classical.py                      Backtracking + singles propagation + trace replay
-    quantum.py                        Encoding, domain-aware oracle, diffuser, Aer/NumPy, noise & Mitiq ZNE
-    game.py                           Game rules, notes, hints, mistakes, timer, scoring
-    play.py                           Board action dispatcher and React props builder
-    compare.py                        Side-by-side comparison and multi-level benchmark
-    viz.py                            Shared Matplotlib circuit, graph, histogram, and effort plots
-    render.py                         HTML/CSS rendering helpers for Streamlit panels and tables
-    runtime.py                        256 MB big-stack thread wrapper for Qiskit/Aer on macOS
-  notebooks/
-    Quantum_Sudoku.ipynb              49-cell interactive notebook walkthrough & experiments
-  docs/
-    Quantum_Sudoku_Solver-Report.docx Final project report (Word)
-    Quantum_Sudoku_Solver-Report.pdf  Exported project report (PDF)
-    Quantum-Sudoku-App-Demo*.mp4      Recorded application demo videos (1.0x & 1.5x)
-    diagram/                          System architecture & activity diagrams (SVG + PNG)
-  slides/
-    index.html, deck.css, deck.js     Interactive HTML presentation deck & media assets
-    *.pdf                             Exported presentation slide decks
-  output/
-    pdf/, pptx/                       Exported Group 7 presentation decks (PDF & editable PPTX)
-    quantum-sudoku-app-benchmark.png  Captured application benchmark chart
-  tests/                              70 automated unit & Streamlit AppTest integration tests
-  .streamlit/config.toml              Streamlit theme configuration
-  requirements.txt                    Pinned Python 3.12 dependencies
-```
-
----
-
-## Notes
-
-- Puzzles up to `10` blanks (`4^10 ≈ 1M` candidate fillings) can be simulated cleanly in `fast` mode.
-- Optimal Grover round calculation assumes known solution multiplicity *M* (in general, unknown *M* requires quantum counting or exponential-backoff round schedules).
-- Classical pruning (`Prune before Grover`) is off by default so Grover searches the full unpruned blank cells rather than letting deterministic rules solve Easy boards trivially.
+The final report is available as a [PDF](docs/Quantum_Sudoku_Solver-Report.pdf) and a [Word document](docs/Quantum_Sudoku_Solver-Report.docx). The project also includes [architecture and activity diagrams](docs/diagram/).

@@ -1,10 +1,16 @@
 import numpy as np
 import pytest
 
-from qsudoku import puzzle as p
-from qsudoku.quantum import (SearchProblem, build_grover_circuit, build_oracle, compare_aer_noise,
-                             optimal_iterations, run_aer_noise_lab, run_grover, simulate_fast,
-                             statevector_probabilities, theoretical_success)
+from qsudoku.classical_solver import puzzle as p
+from qsudoku.quantum_circuit.grover import (
+    SearchProblem,
+    build_grover_circuit,
+    build_oracle,
+    optimal_iterations,
+    theoretical_success,
+)
+from qsudoku.simulation.grover import run_grover, simulate_fast, statevector_probabilities
+from qsudoku.simulation.noise import compare_aer_noise, run_aer_noise_lab
 
 
 def test_iteration_counts_match_proposal_table():
@@ -186,7 +192,7 @@ def test_a_valid_measurement_can_be_less_frequent_than_an_invalid_one(monkeypatc
     (valid,) = problem.solution_indices()
     invalid = (valid + 1) % problem.space
     counts = {invalid: 3, valid: 1}
-    monkeypatch.setattr("qsudoku.quantum._run_aer", lambda *_: counts)
+    monkeypatch.setattr("qsudoku.simulation.grover._run_aer", lambda *_: counts)
 
     result = run_grover(q.grid, backend="aer", shots=4, iterations=0)
 
@@ -196,7 +202,7 @@ def test_a_valid_measurement_can_be_less_frequent_than_an_invalid_one(monkeypatc
 
 
 def test_digit_marginals_start_uniform_and_converge():
-    from qsudoku.quantum import digit_marginals
+    from qsudoku.simulation.grover import digit_marginals
     q = p.PRESETS["Easy"][0]
     sp = SearchProblem.from_grid(q.grid)
     m0 = digit_marginals(sp, 0)
@@ -215,14 +221,14 @@ def test_aer_refuses_circuits_too_big_for_memory():
 
 @pytest.mark.parametrize("level", list(p.LEVELS))
 def test_closed_form_marginals_match_simulation(level):
-    from qsudoku.quantum import closed_form_marginals, digit_marginals
+    from qsudoku.simulation.grover import closed_form_marginals, digit_marginals
     sp = SearchProblem.from_grid(p.PRESETS[level][1].grid)
     for k in (0, 1, 5, optimal_iterations(sp.space), 2 * optimal_iterations(sp.space)):
         assert np.allclose(closed_form_marginals(sp, k), digit_marginals(sp, k), atol=1e-9)
 
 
 def test_closed_form_handles_several_solutions():
-    from qsudoku.quantum import closed_form_marginals, digit_marginals
+    from qsudoku.simulation.grover import closed_form_marginals, digit_marginals
     sp = SearchProblem.from_grid(p.parse("1234/3412/..../...."))     # 8 blanks, 4 solutions
     assert sp.n_solutions == 4
     for k in (0, 1, 2):

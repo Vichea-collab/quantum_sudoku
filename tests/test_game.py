@@ -1,7 +1,7 @@
 import pytest
 
-from qsudoku import puzzle as p
-from qsudoku.game import Game
+from qsudoku.classical_solver import puzzle as p
+from qsudoku.classical_solver.game import Game
 
 
 def make(level="Medium", idx=0, clock=None):

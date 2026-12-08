@@ -6,8 +6,8 @@ import math
 
 import numpy as np
 
-from .classical import Step
-from .puzzle import N, Grid, rc
+from ..classical_solver.puzzle import N, Grid, rc
+from ..classical_solver.solver import Step
 
 QUBIT, AMBER = "#3E5BDB", "#E08A2E"
 

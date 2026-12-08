@@ -4,8 +4,8 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
-from .classical import propagate
 from .puzzle import CELLS, PEERS, Grid, Puzzle, candidates, rc
+from .solver import propagate
 
 MAX_MISTAKES = 3
 POINTS_PER_BLANK = 100

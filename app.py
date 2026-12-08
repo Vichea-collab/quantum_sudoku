@@ -16,17 +16,18 @@ from PIL import Image
 import streamlit as st
 import streamlit.components.v1 as components
 
-from qsudoku import puzzle as pz
-from qsudoku import render as R
-from qsudoku import viz
-from qsudoku.classical import solve as classical_solve
-from qsudoku.compare import benchmark
-from qsudoku.game import Game
-from qsudoku.play import UiState, apply_action, board_props, new_game_request
-from qsudoku.puzzle import new_puzzle, rc
-from qsudoku.quantum import (AER_QUBIT_LIMIT, SearchProblem, circuit_stats, optimal_iterations,
-                             run_aer_noise_lab, run_grover)
-from qsudoku.runtime import run_big_stack
+from qsudoku.classical_solver import puzzle as pz
+from qsudoku.classical_solver.compare import benchmark
+from qsudoku.classical_solver.game import Game
+from qsudoku.classical_solver.puzzle import new_puzzle, rc
+from qsudoku.classical_solver.runtime import run_big_stack
+from qsudoku.classical_solver.solver import solve as classical_solve
+from qsudoku.quantum_circuit.grover import SearchProblem, optimal_iterations
+from qsudoku.simulation.grover import AER_QUBIT_LIMIT, circuit_stats, run_grover
+from qsudoku.simulation.noise import run_aer_noise_lab
+from qsudoku.ui import render as R
+from qsudoku.ui import viz
+from qsudoku.ui.play import UiState, apply_action, board_props, new_game_request
 
 st.set_page_config(page_title="Quantum Sudoku", page_icon="⚛️", layout="wide",
                    initial_sidebar_state="collapsed")
@@ -37,22 +38,30 @@ board_component = components.declare_component(
 
 
 def heavy(fn, *args, **kwargs):
-    """Qiskit-heavy work runs on a big-stack thread (see qsudoku.runtime)."""
+    """Qiskit-heavy work runs on a big-stack thread."""
     return run_big_stack(fn, *args, **kwargs)
 
 
 # ================================================================ state ======
+def demo_mode() -> bool:
+    return st.query_params.get("demo") == "1"
+
+
 def init_state() -> None:
     if "game" in ss:
         return
-    ss.game = Game(new_puzzle("Easy"))
+    puzzle = pz.PRESETS["Easy"][0] if demo_mode() else new_puzzle("Easy")
+    ss.game = Game(puzzle)
     ss.ui = UiState()
 
 
 def start(level: str) -> None:
-    puzzle = new_puzzle(level)
-    while puzzle.grid == ss.game.puzzle.grid:
+    if demo_mode():
+        puzzle = pz.PRESETS[level][0]
+    else:
         puzzle = new_puzzle(level)
+        while puzzle.grid == ss.game.puzzle.grid:
+            puzzle = new_puzzle(level)
     ss.game = Game(puzzle)
     ss.ui = UiState(game_no=ss.ui.game_no + 1, last_nonce=ss.ui.last_nonce)
     ss.ui.say("info", f"New {level} puzzle.")
@@ -65,9 +74,10 @@ def on_board() -> None:
     if level:
         start(level)
         return
+    seed = 7 if demo_mode() else None
     apply_action(ss.game, ss.ui, action,
-                 grover=lambda grid: heavy(run_grover, grid, shots=256),
-                 measure=lambda grid, k: heavy(run_grover, grid, iterations=k, shots=1024))
+                 grover=lambda grid: heavy(run_grover, grid, shots=256, seed=seed),
+                 measure=lambda grid, k: heavy(run_grover, grid, iterations=k, shots=1024, seed=seed))
 
 
 # =============================================================== caching =====
@@ -320,15 +330,21 @@ def solve_section(active: bool) -> None:
         st.markdown(R.note("warn", R.esc(n)), unsafe_allow_html=True)
 
     if cl.trace:
-        with st.expander("Replay backtracking"):
-            n = len(cl.trace)
-            step = st.slider("Replay step", 0, n, 1, key=f"replay_{pz.to_string(grid)}_{cpr}")
-            g_now, text = replay(grid, cl.trace, step)
-            active = cl.trace[step - 1] if step else None
-            st.markdown('<div class="replay-stage">' + R.mini_grid(g_now, grid, active=active)
-                        + '<div class="replay-detail" role="status">'
-                        f'<span class="replay-step">Step {step} of {n}</span><p>{R.esc(text)}</p>'
-                        '</div></div>', unsafe_allow_html=True)
+        with st.expander("Replay backtracking", key="replay_backtracking"):
+            replay_panel(grid, cl.trace, cpr)
+
+
+@st.fragment
+def replay_panel(grid: pz.Grid, trace, cpr: bool) -> None:
+    """Update backtracking replay steps in place without rerunning the whole page."""
+    n = len(trace)
+    step = st.slider("Replay step", 0, n, 1, key=f"replay_{pz.to_string(grid)}_{cpr}")
+    g_now, text = replay(grid, trace, step)
+    active = trace[step - 1] if step else None
+    st.markdown('<div class="replay-stage">' + R.mini_grid(g_now, grid, active=active)
+                + '<div class="replay-detail" role="status">'
+                f'<span class="replay-step">Step {step} of {n}</span><p>{R.esc(text)}</p>'
+                '</div></div>', unsafe_allow_html=True)
 
 
 def replay(grid: pz.Grid, trace, upto: int) -> tuple[pz.Grid, str]:
@@ -388,7 +404,7 @@ def noise_section(active: bool) -> None:
     with st.expander("Aer noise experiment"):
         st.caption("Two blanks · CX depolarizing noise")
         with st.form("aer_noise"):
-            error = st.slider("CX error rate (%)", 0.0, 2.0, 0.5, 0.1)
+            error = st.slider("CX error rate (%)", 0.0, 2.0, 0.5, 0.1, format="%.2f%%")
             submitted = st.form_submit_button("Run experiment")
         if not active:
             return
@@ -411,10 +427,38 @@ def noise_section(active: bool) -> None:
             "Bitstring": [f"{x:0{result.problem.n_search}b}" for x in range(result.problem.space)],
             "Ideal": [result.ideal.get(x, 0) for x in range(result.problem.space)],
             "Noisy": [result.noisy.get(x, 0) for x in range(result.problem.space)],
-        })
-        st.bar_chart(data, x="Bitstring", y=["Ideal", "Noisy"], y_label="Shots", stack=False,
-                     color=["#3E5BDB", "#E08A2E"], height=340,
-                     alt="Ideal and noisy measurement shot counts for each bitstring.")
+        }).melt(id_vars="Bitstring", var_name="Condition", value_name="Shots")
+        data["Share"] = data["Shots"] / result.shots
+        conditions = ["Ideal", "Noisy"]
+        st.vega_lite_chart(
+            data,
+            {
+                "mark": "bar",
+                "encoding": {
+                    "x": {"field": "Bitstring", "type": "nominal"},
+                    "xOffset": {"field": "Condition", "type": "nominal", "sort": conditions},
+                    "y": {
+                        "field": "Share", "type": "quantitative", "title": "Share of shots",
+                        "scale": {"domain": [0, 1]},
+                        "axis": {"format": ".0%", "tickCount": 6},
+                    },
+                    "color": {
+                        "field": "Condition", "type": "nominal",
+                        "scale": {"domain": conditions, "range": ["#3E5BDB", "#E08A2E"]},
+                        "legend": {"orient": "bottom", "title": None},
+                    },
+                    "tooltip": [
+                        {"field": "Bitstring", "type": "nominal"},
+                        {"field": "Condition", "type": "nominal"},
+                        {"field": "Share", "type": "quantitative", "title": "Share of shots", "format": ".1%"},
+                        {"field": "Shots", "type": "quantitative", "format": ",d"},
+                    ],
+                },
+            },
+            width="stretch",
+            height=340,
+            alt="Percentage of ideal and noisy measurement shots for each bitstring.",
+        )
         st.caption(f"Level 1 · {result.shots:,} shots per circuit · {result.iterations} Grover rounds")
 
         st.markdown("#### Transpiler optimization")
@@ -439,7 +483,7 @@ def levels_section(active: bool) -> None:
     st.markdown(R.section_head("Solver benchmark"), unsafe_allow_html=True)
     with st.form("solver_benchmark"):
         opts, action = st.columns([3, 1], vertical_alignment="bottom")
-        n = opts.select_slider("Puzzles per level", [3, 5, 10], value=5)
+        n = opts.select_slider("Puzzles per level", [3, 5, 10], value=10 if demo_mode() else 5)
         submitted = action.form_submit_button("Run benchmark", width="stretch")
     if not active:
         return

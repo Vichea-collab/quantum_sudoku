@@ -4,9 +4,15 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .puzzle import N, Grid, rc
-from .quantum import (GroverResult, SearchProblem, build_grover_circuit, build_oracle,
-                      success_curve, optimal_iterations)
+from ..classical_solver.puzzle import N, Grid, rc
+from ..quantum_circuit.grover import (
+    SearchProblem,
+    build_grover_circuit,
+    build_oracle,
+    optimal_iterations,
+    success_curve,
+)
+from ..simulation.grover import GroverResult
 
 NAVY, BLUE, ORANGE, MAGENTA, RED, GREY = "#1B2142", "#3E5BDB", "#D9822B", "#9B1B4E", "#F0605D", "#C9CDD6"
 

@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from .game import Game
-from .puzzle import CELLS, DIGITS, LEVELS, PEERS, rc
+from ..classical_solver.game import Game
+from ..classical_solver.puzzle import CELLS, DIGITS, LEVELS, PEERS, rc
 
 GroverFn = Callable[[tuple[int, ...]], object]          # grid -> GroverResult
 MeasureFn = Callable[[tuple[int, ...], int], object]    # (grid, rounds) -> GroverResult
@@ -161,7 +161,9 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
 
 
 def _lens_for_grid(grid: tuple[int, ...]) -> dict | None:
-    from .quantum import AER_QUBIT_LIMIT, SearchProblem, digit_counts, optimal_iterations
+    from ..quantum_circuit.grover import SearchProblem, optimal_iterations
+    from ..simulation.grover import AER_QUBIT_LIMIT, digit_counts
+
     if all(grid):
         return None
     sp = SearchProblem.from_grid(grid)

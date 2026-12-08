@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..simulation.grover import GroverResult, run_grover
 from . import puzzle as pz
-from .classical import ClassicalResult, solve
-from .quantum import GroverResult, run_grover
+from .solver import ClassicalResult, solve
 
 
 @dataclass
