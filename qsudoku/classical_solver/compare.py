@@ -16,7 +16,7 @@ class Comparison:
 
     @property
     def brute_force_expected(self) -> float:
-        """Average guesses an unstructured classical search would need (N/2 for M=1)."""
+        """Average guesses for blind search without replacement."""
         sp = self.grover.problem
         return (sp.space + 1) / (sp.n_solutions + 1) if sp.n_solutions else float(sp.space)
 
@@ -24,10 +24,10 @@ class Comparison:
         c, g = self.classical, self.grover
         return [
             {"metric": "Solved", "Classical": c.solved, "Grover": g.solved},
-            {"metric": "Success probability", "Classical": 1.0, "Grover": g.success_probability},
+            {"metric": "Success rate", "Classical": float(c.solved), "Grover": g.success_probability},
             {"metric": "Search effort", "Classical": f"{c.tries} tries",
              "Grover": f"{g.oracle_queries} oracle queries"},
-            {"metric": "Search space", "Classical": "pruned by rules",
+            {"metric": "Search space", "Classical": "branches checked against Sudoku rules",
              "Grover": f"{g.problem.space:,} fillings"},
             {"metric": "Time (s)", "Classical": round(c.elapsed, 5), "Grover": round(g.elapsed, 3)},
         ]
