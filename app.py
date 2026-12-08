@@ -24,7 +24,7 @@ from qsudoku.classical_solver.runtime import run_big_stack
 from qsudoku.classical_solver.solver import solve as classical_solve
 from qsudoku.quantum_circuit.grover import SearchProblem, optimal_iterations
 from qsudoku.simulation.grover import AER_QUBIT_LIMIT, circuit_stats, run_grover
-from qsudoku.simulation.noise import run_aer_noise_lab
+from qsudoku.simulation.noise import noise_problem, run_aer_noise_lab
 from qsudoku.ui import render as R
 from qsudoku.ui import viz
 from qsudoku.ui.play import UiState, apply_action, board_props, new_game_request
@@ -398,9 +398,6 @@ def circuit_section() -> None:
 
 
 def noise_section(active: bool) -> None:
-    puzzle = ss.game.puzzle
-    holes = pz.blanks(puzzle.grid)[:2]
-    grid = tuple(0 if i in holes else digit for i, digit in enumerate(puzzle.solution))
     with st.expander("Aer noise experiment"):
         st.caption("Two blanks · CX depolarizing noise")
         with st.form("aer_noise"):
@@ -408,10 +405,11 @@ def noise_section(active: bool) -> None:
             submitted = st.form_submit_button("Run experiment")
         if not active:
             return
-        key = (grid, error)
+        problem = noise_problem(ss.game.puzzle)
+        key = (problem.grid, error)
         if submitted:
             with st.spinner("Comparing optimization levels and fitting ZNE…"):
-                results = run_aer_noise_lab(SearchProblem.from_grid(grid), error / 100)
+                results = run_aer_noise_lab(problem, error / 100)
             ss.aer_noise_lab_result = (key, results)
         previous = ss.get("aer_noise_lab_result")
         if previous is None or previous[0] != key:

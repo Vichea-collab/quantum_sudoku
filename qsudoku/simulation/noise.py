@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from qiskit import QuantumCircuit, transpile
 
+from ..classical_solver.puzzle import Puzzle, blanks
 from ..classical_solver.runtime import run_big_stack
 from ..quantum_circuit.grover import SearchProblem, build_grover_circuit, optimal_iterations
 from .grover import AER_QUBIT_LIMIT, _aer_counts
@@ -37,6 +38,13 @@ class NoiseSample:
 class MitigationResult:
     samples: tuple[NoiseSample, ...]
     estimate: float
+
+
+def noise_problem(puzzle: Puzzle) -> SearchProblem:
+    """Build the noise experiment from the first two blanks in reading order."""
+    holes = blanks(puzzle.grid)[:2]
+    grid = tuple(0 if i in holes else digit for i, digit in enumerate(puzzle.solution))
+    return SearchProblem.from_grid(grid)
 
 
 def _noise_simulator(error_rate: float):

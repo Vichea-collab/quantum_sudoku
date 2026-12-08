@@ -68,7 +68,7 @@ def test_circuit_matches_fast_simulator_exactly(name):
     q = next(x for x in p.PRESETS["Easy"] if x.name == name)
     sp = SearchProblem.from_grid(q.grid)
     for k in (0, 1, 3, 12):
-        assert np.allclose(statevector_probabilities(sp, k), simulate_fast(sp, k), atol=1e-9)
+        assert np.allclose(statevector_probabilities(sp, k), simulate_fast(sp, k), rtol=0, atol=1e-9)
 
 
 def test_oracle_marks_only_solutions_and_restores_helpers():
