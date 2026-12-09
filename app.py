@@ -212,9 +212,9 @@ iframe[title="app.qsudoku_board"]{display:block;}
 
 .circuit{background:#fff; border:1px solid var(--line); border-radius:14px; padding:1.2rem; overflow:auto;}
 .circuit img{display:block; margin:0 auto; width:auto; max-width:100%; max-height:520px;}
-.circuit.oracle{width:fit-content; max-width:100%; max-height:min(70vh,40rem); margin-inline:auto;
+.circuit.oracle{width:100%; max-height:min(76vh,44rem);
   padding:clamp(.625rem,2vw,1.2rem);}
-.circuit.oracle img{width:var(--oracle-width); max-width:max(100%,calc(var(--oracle-width) * .7));
+.circuit.oracle img{width:var(--oracle-width); max-width:max(100%,calc(var(--oracle-width) * .55));
   max-height:none; height:auto;}
 .circuit.oracle:focus-visible{outline:2px solid var(--qubit); outline-offset:2px;}
 
@@ -367,7 +367,12 @@ def replay(grid: pz.Grid, trace, upto: int) -> tuple[pz.Grid, str]:
 
 
 def circuit_section() -> None:
-    grid = ss.game.puzzle.grid
+    current = ss.game.puzzle
+    source = st.radio("Circuit puzzle", ("Current puzzle", "Easy 1 (report example)"),
+                      index=1 if current.level == "Easy" else 0, horizontal=True,
+                      help="View the report’s Easy 1 circuit or the circuit for your current clues.")
+    puzzle = current if source == "Current puzzle" else pz.PRESETS["Easy"][0]
+    grid = puzzle.grid
     sp = SearchProblem.from_grid(grid)
     k = optimal_iterations(sp.space, max(sp.n_solutions, 1))
     expand = st.toggle("Show oracle gates", value=False,
@@ -375,15 +380,19 @@ def circuit_section() -> None:
     image, display_width = circuit_png(grid, expand)
     png = base64.b64encode(image).decode()
     view = 'class="circuit"'
+    alt = "Grover circuit diagram"
     if expand:
         view = ('class="circuit oracle" role="region" aria-label="Expanded oracle circuit" tabindex="0" '
                 f'style="--oracle-width:{display_width}px"')
-    st.markdown(f'<div {view}><img alt="Grover circuit diagram" '
+        alt = "Expanded oracle gate diagram"
+    st.markdown(f'<div {view}><img alt="{alt}" '
                 f'src="data:image/png;base64,{png}"></div>',
                 unsafe_allow_html=True)
     caption = f"{sp.n_search} search qubits (two per blank) and {sp.n_flags} oracle helper qubits."
     if not expand:
         caption += f" One round shown. The full circuit uses {k}."
+    elif not sp.n_flags:
+        caption += " The oracle checks these clues using the search qubits alone."
     st.caption(caption)
     st.markdown(f"### Estimates for {k} rounds")
     s = cost_at(grid, k)

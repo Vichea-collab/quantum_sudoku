@@ -58,6 +58,18 @@ def test_tabs_only_compute_results_when_requested(monkeypatch):
     assert not at.exception
     assert "Grover circuit diagram" in page_text(at)
     assert "Estimates for 12 rounds" in page_text(at)
+    source = next(radio for radio in at.radio if radio.label == "Circuit puzzle")
+    assert source.value == "Easy 1 (report example)"
+    next(toggle for toggle in at.toggle if toggle.label == "Show oracle gates").set_value(True).run()
+    assert not at.exception
+    assert "Expanded oracle gate diagram" in page_text(at)
+    assert at.table[0].value.loc["Helper qubits", "Value"] == "2"
+
+    at.session_state.game = Game(PRESETS["Easy"][2])
+    next(radio for radio in at.radio if radio.label == "Circuit puzzle").set_value("Current puzzle").run()
+    assert not at.exception
+    assert at.table[0].value.loc["Helper qubits", "Value"] == "0"
+    assert at.session_state.game.puzzle == PRESETS["Easy"][2]
     next(button for button in at.button if button.label == "Run benchmark").click().run()
     assert not at.exception
     assert 'class="bench"' in page_text(at)
