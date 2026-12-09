@@ -367,12 +367,7 @@ def replay(grid: pz.Grid, trace, upto: int) -> tuple[pz.Grid, str]:
 
 
 def circuit_section() -> None:
-    current = ss.game.puzzle
-    source = st.radio("Circuit puzzle", ("Current puzzle", "Easy 1 (report example)"),
-                      index=1 if current.level == "Easy" else 0, horizontal=True,
-                      help="View the report’s Easy 1 circuit or the circuit for your current clues.")
-    puzzle = current if source == "Current puzzle" else pz.PRESETS["Easy"][0]
-    grid = puzzle.grid
+    grid = ss.game.puzzle.grid
     sp = SearchProblem.from_grid(grid)
     k = optimal_iterations(sp.space, max(sp.n_solutions, 1))
     expand = st.toggle("Show oracle gates", value=False,
