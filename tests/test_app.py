@@ -9,10 +9,13 @@ from qsudoku.ui.play import apply_action
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
 
-def fresh():
+def fresh(*, start=True):
     at = AppTest.from_file(APP, default_timeout=180)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
+    if start:
+        at.button(key="start_game").click().run()
+        assert not at.exception, [e.value for e in at.exception]
     return at
 
 
@@ -75,8 +78,19 @@ def test_tabs_only_compute_results_when_requested(monkeypatch):
 
 
 def test_board_progress_survives_switching_tabs():
-    at = fresh()
+    at = fresh(start=False)
     g = at.session_state.game
+    now = [0]
+    g._now = lambda: now[0]
+    now[0] = 30
+    at.run()
+    assert g.elapsed == 0
+    assert at.button(key="start_game").label == "Start"
+    at.button(key="start_game").click().run()
+    assert not at.exception
+    assert all(button.label != "Start" for button in at.button)
+    now[0] = 37
+    assert g.elapsed == 7
     cell = next(i for i, v in enumerate(g.values) if v == 0)
     apply_action(g, at.session_state.ui, {"type": "digit", "digit": g.puzzle.solution[cell],
                                          "sel": cell, "nonce": 1})

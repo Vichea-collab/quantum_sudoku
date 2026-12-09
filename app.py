@@ -51,7 +51,8 @@ def init_state() -> None:
     if "game" in ss:
         return
     puzzle = pz.PRESETS["Easy"][0] if demo_mode() else new_puzzle("Easy")
-    ss.game = Game(puzzle)
+    ss.game = Game(puzzle, start_timer=False)
+    ss.game_started = False
     ss.ui = UiState()
 
 
@@ -69,6 +70,8 @@ def start(level: str) -> None:
 
 def on_board() -> None:
     """The board component sent an action (a digit, a new game, a measurement, ...)."""
+    if not ss.get("game_started", True):
+        return
     action = ss.get("board")
     level = new_game_request(ss.ui, action)
     if level:
@@ -145,12 +148,13 @@ iframe[title="app.qsudoku_board"]{display:block;}
 .stats .k{display:block; font-size:.82rem; color:var(--ink2);}
 .stats .v{display:block; font-size:1.55rem; font-weight:600; font-variant-numeric:tabular-nums;}
 .panel .stats{flex-direction:column; gap:.85rem; margin:0;} .panel .stats .v{font-size:1.2rem;}
-[data-testid="stDialog"]:has(.win-summary){align-items:safe center;}
+[data-testid="stDialog"]:has(.start-intro, .win-summary){align-items:safe center;}
+.start-intro{margin:0; color:var(--ink2);}
 .win-summary .stats{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.75rem;
   margin:0; padding:1rem; border-radius:14px; background:var(--bg); text-align:center;}
 .win-summary .stats > :first-child .v{color:var(--qubit);}
-.st-key-win_play_again button{border-color:var(--qubit); background:var(--qubit); color:#fff;}
-.st-key-win_play_again button:hover{border-color:#2F4BC4; background:#2F4BC4; color:#fff;}
+:is(.st-key-start_game, .st-key-win_play_again) button{border-color:var(--qubit); background:var(--qubit); color:#fff;}
+:is(.st-key-start_game, .st-key-win_play_again) button:hover{border-color:#2F4BC4; background:#2F4BC4; color:#fff;}
 @media (max-width:380px){ .win-summary .stats{grid-template-columns:repeat(2,minmax(0,1fr));} }
 .note{border-left:4px solid var(--qubit); background:var(--surface); padding:.75rem 1rem;
   border-radius:0 12px 12px 0; margin-top:1rem; font-size:.97rem; line-height:1.45;}
@@ -237,6 +241,15 @@ table.bench thead th{font-weight:500; color:var(--ink2); font-size:.85rem;}
 
 
 # ============================================================== sections =====
+@st.dialog("Welcome to Quantum Sudoku", dismissible=False)
+def start_dialog() -> None:
+    st.markdown('<p class="start-intro">Fill every row, column, and 2×2 box with the digits 1–4.</p>',
+                unsafe_allow_html=True)
+    if st.button("Start", key="start_game", type="primary", width="stretch"):
+        ss.game_started = True
+        st.rerun()
+
+
 @st.dialog("Puzzle solved!", icon=":material/emoji_events:")
 def win_dialog(game: Game, score: int) -> None:
     summary = R.stats([("Score", f"{score:,}"), ("Time", game.clock()),
@@ -517,12 +530,14 @@ def main() -> None:
       </svg><h1>Quantum Sudoku</h1></div>''', unsafe_allow_html=True)
     play, compare, experiments = st.tabs(["Play", "Compare", "Experiments"],
                                          key="app_tab", on_change="rerun")
-    if play.open:
+    started = ss.get("game_started", True)
+    playing = started and play.open
+    if playing:
         ss.game.resume()
     else:
         ss.game.pause()
     with play:
-        play_area(play.open)
+        play_area(playing)
     with compare:
         solve_section(compare.open)
     with experiments:
@@ -532,6 +547,8 @@ def main() -> None:
                 circuit_section()
         noise_section(experiments.open)
         levels_section(experiments.open)
+    if not started:
+        start_dialog()
 
 
 main()
