@@ -92,7 +92,13 @@ def test_board_progress_survives_switching_tabs():
 def test_circuit_above_aer_cutoff_uses_fast_backend_and_hides_simulator_choice():
     at = fresh()
     open_tab(at, "Compare")
-    assert any(r.label == "Grover simulator" for r in at.radio)      # offered on Easy
+    simulator = next(r for r in at.radio if r.label == "Grover simulator")
+    assert simulator.options == ["Automatic", "NumPy"]
+    assert "Qiskit Aer" in page_text(at)
+    simulator.set_value("fast").run()
+    assert not at.exception
+    assert "NumPy (exact)" in page_text(at)
+    next(r for r in at.radio if r.label == "Grover simulator").set_value("auto").run()
     at.session_state.game = Game(PRESETS["Hard"][0])
     at.run()
     assert not at.exception, [e.value for e in at.exception]
@@ -102,10 +108,15 @@ def test_circuit_above_aer_cutoff_uses_fast_backend_and_hides_simulator_choice()
 
 def test_settings_change_reruns_comparison():
     at = fresh()
+    at.session_state.game = Game(PRESETS["Easy"][0])
     open_tab(at, "Compare")
     at.toggle[0].set_value(True).run()                   # backtracking with pruning
     assert not at.exception
     assert "Digits tried" in page_text(at)
+    next(toggle for toggle in at.toggle if toggle.label == "Prune before Grover").set_value(True).run()
+    assert not at.exception
+    assert not any(r.label == "Grover simulator" for r in at.radio)
+    assert "Classical pruning already decided every cell" in page_text(at)
 
 
 def test_replay_backtracking_step_updates_in_place():

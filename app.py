@@ -269,16 +269,20 @@ def solve_section(active: bool) -> None:
     head.markdown(R.section_head("Solver comparison"), unsafe_allow_html=True)
     with opts.popover("Settings", use_container_width=True):
         cpr = st.toggle("Prune before backtracking", value=False,
-                        help="Fill cells that the rules determine before searching.")
+                        help="Fill forced cells, then try the blank with the fewest candidates first.")
         gpr = st.toggle("Prune before Grover", value=False,
-                        help="Fill cells the rules determine. This often solves the board.")
+                        help="Fill forced cells before building the circuit. This can solve the whole puzzle.")
         n_q = SearchProblem.from_grid(grid, gpr).n_qubits
-        if n_q <= AER_QUBIT_LIMIT:
-            backend = st.radio("Grover simulator", ["auto", "aer", "fast"], horizontal=True,
-                               help="Aer simulates circuit gates. Fast simulates amplitudes with NumPy.")
-        else:
+        backend = "auto"
+        if 0 < n_q <= AER_QUBIT_LIMIT:
+            backend = st.radio("Grover simulator", ["auto", "fast"], horizontal=True,
+                               format_func={"auto": "Automatic", "fast": "NumPy"}.__getitem__,
+                               help="Automatic uses Qiskit Aer for this circuit. NumPy simulates its ideal amplitudes.")
+        elif n_q > AER_QUBIT_LIMIT:
             backend = "fast"
             st.caption(f"NumPy selected for this {n_q}-qubit circuit.")
+        else:
+            st.caption("Pruning filled every blank. The simulator is unnecessary.")
 
     if not active:
         return
