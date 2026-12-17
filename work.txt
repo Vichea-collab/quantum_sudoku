@@ -5,11 +5,12 @@ Member responsibilities
 - Chhoeun Venghourt - puzzle generation, classical backtracking, game rules,
    runtime, and solver benchmarks (qsudoku/classical_solver/).
 - Luch Tithvichea - two-qubit cell encoding, reversible oracle, diffuser,
-   and Grover circuit design (qsudoku/quantum_circuit/).
+   and Grover circuit design (qsudoku/quantum_circuit/); BBHT search,
+   quantum counting, and scaling trials (qsudoku/quantum_algorithms/).
 - Heng Hakley - Streamlit app, React board, Grover's View, play controller,
    visualization, notebook, and pytest suite (qsudoku/ui/ for Python UI helpers).
-- Keng Puthearith - Aer and NumPy simulation, circuit statistics, and noise
-   mitigation (qsudoku/simulation/).
+- Keng Puthearith - Aer simulation, oracle emulator, IBM device model,
+   circuit statistics, and noise mitigation (qsudoku/simulation/).
 
 Sources
 1. Quantum_Sudoku_Solver-Report.pdf, section 1.5 (printed page 3).
@@ -39,12 +40,19 @@ quantum_sudoku/
 │   │   ├── puzzle.py                       # Chhoeun Venghourt
 │   │   ├── runtime.py                      # Chhoeun Venghourt
 │   │   └── solver.py                       # Chhoeun Venghourt
+│   ├── quantum_algorithms/                 # Luch Tithvichea
+│   │   ├── __init__.py                     # Luch Tithvichea
+│   │   ├── counting.py                     # Luch Tithvichea
+│   │   ├── scaling.py                      # Luch Tithvichea
+│   │   └── search.py                       # Luch Tithvichea
 │   ├── quantum_circuit/                    # Luch Tithvichea
 │   │   ├── __init__.py                     # Luch Tithvichea
 │   │   └── grover.py                       # Luch Tithvichea
 │   ├── simulation/                         # Keng Puthearith
 │   │   ├── __init__.py                     # Keng Puthearith
+│   │   ├── emulator.py                     # Keng Puthearith
 │   │   ├── grover.py                       # Keng Puthearith
+│   │   ├── hardware.py                     # Keng Puthearith
 │   │   └── noise.py                        # Keng Puthearith
 │   └── ui/                                 # Heng Hakley
 │       ├── __init__.py                     # Heng Hakley
@@ -55,6 +63,10 @@ quantum_sudoku/
     ├── conftest.py                         # Heng Hakley
     ├── test_app.py                         # Heng Hakley
     ├── test_classical.py                   # Heng Hakley
+    ├── test_counting.py                    # Heng Hakley
     ├── test_game.py                        # Heng Hakley
+    ├── test_hardware.py                    # Heng Hakley
     ├── test_play.py                        # Heng Hakley
-    └── test_quantum.py                     # Heng Hakley
+    ├── test_quantum.py                     # Heng Hakley
+    ├── test_scaling.py                     # Heng Hakley
+    └── test_search.py                      # Heng Hakley
