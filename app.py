@@ -313,7 +313,8 @@ def solve_section(active: bool) -> None:
 
     effort = ""
     if sp.n_blanks:
-        blind = (sp.space + 1) / (sp.n_solutions + 1) if sp.n_solutions else sp.space
+        m = sp.reference_n_solutions     # reference baseline: uses the brute-force count
+        blind = (sp.space + 1) / (m + 1) if m else sp.space
         effort = ('<div><h3>Search effort</h3>'
                   + R.effort_bars([("Backtracking", cl.tries, "digits tried", R.QUBIT),
                                    ("Grover", gr.oracle_queries, "oracle queries", R.AMBER),
@@ -369,7 +370,7 @@ def replay(grid: pz.Grid, trace, upto: int) -> tuple[pz.Grid, str]:
 def circuit_section() -> None:
     grid = ss.game.puzzle.grid
     sp = SearchProblem.from_grid(grid)
-    k = optimal_iterations(sp.space, max(sp.n_solutions, 1))
+    k = optimal_iterations(sp.space, 1)        # the original puzzle has one solution by construction
     expand = st.toggle("Show oracle gates", value=False,
                        help="The oracle marks valid fillings, then resets the helper qubits.")
     image, display_width = circuit_png(grid, expand)

@@ -10,6 +10,7 @@ from qiskit import QuantumCircuit, transpile
 
 from ..classical_solver.puzzle import Grid, is_solved
 from ..classical_solver.runtime import run_big_stack
+from .emulator import oracle_marks
 from ..quantum_circuit.grover import (
     SearchProblem,
     build_grover_circuit,
@@ -46,9 +47,9 @@ def circuit_stats(problem: SearchProblem, iterations: int) -> CircuitStats:
 
 
 # --------------------------------------------------------------- simulators ----
-def simulate_fast(problem: SearchProblem, iterations: int) -> np.ndarray:
-    """Exact probabilities over the search register (NumPy)."""
-    mask = problem.solution_mask()
+def simulate_emulator(problem: SearchProblem, iterations: int) -> np.ndarray:
+    """Exact probabilities over the search register: the oracle's gates decide the phase flips."""
+    mask = oracle_marks(problem)
     amp = np.full(problem.space, 1 / math.sqrt(problem.space))
     for _ in range(iterations):
         amp = np.where(mask, -amp, amp)          # oracle: flip the sign of solutions
@@ -58,7 +59,7 @@ def simulate_fast(problem: SearchProblem, iterations: int) -> np.ndarray:
 
 def digit_marginals(problem: SearchProblem, iterations: int) -> np.ndarray:
     """P(blank i holds digit d) after `iterations` rounds, shape (n_blanks, 4). Exact."""
-    probs = simulate_fast(problem, iterations)
+    probs = simulate_emulator(problem, iterations)
     xs = np.arange(problem.space, dtype=np.int64)
     return np.array([np.bincount((xs >> (2 * i)) & 3, weights=probs, minlength=4)
                      for i in range(problem.n_blanks)])
@@ -72,7 +73,7 @@ def digit_counts(problem: SearchProblem) -> tuple[np.ndarray, np.ndarray]:
     closed form. The app's board uses this to scrub through rounds instantly.
     """
     xs = np.arange(problem.space, dtype=np.int64)
-    mask = problem.solution_mask()
+    mask = oracle_marks(problem)
     sol = np.zeros((problem.n_blanks, 4), dtype=np.int64)
     allc = np.zeros((problem.n_blanks, 4), dtype=np.int64)
     for i in range(problem.n_blanks):
@@ -84,7 +85,8 @@ def digit_counts(problem: SearchProblem) -> tuple[np.ndarray, np.ndarray]:
 
 def closed_form_marginals(problem: SearchProblem, iterations: int) -> np.ndarray:
     """Same result as digit_marginals, from the two-amplitude formula (no simulation)."""
-    M, N = problem.n_solutions, problem.space
+    N = problem.space
+    M = int(oracle_marks(problem).sum())          # the simulator's count, never the search's
     sol, non = digit_counts(problem)
     if M == 0:
         return non / max(N, 1)
@@ -157,7 +159,7 @@ def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: s
     problem = SearchProblem.from_grid(grid, prune=prune)
     n_qubits = problem.n_qubits
     notes: list[str] = []
-    M = problem.n_solutions
+    M = problem.reference_n_solutions
 
     if problem.n_blanks == 0:
         ok = is_solved(problem.grid)
@@ -188,15 +190,15 @@ def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: s
                          f"holds about {AER_MAX_QUBITS}. Use backend='fast' instead.")
     if backend == "aer":
         counts = _run_aer(problem, k, shots, seed)
-        exact = float(simulate_fast(problem, k)[problem.solution_mask()].sum())
+        exact = float(simulate_emulator(problem, k)[problem.reference_solution_mask()].sum())
     else:
-        probs = simulate_fast(problem, k)
+        probs = simulate_emulator(problem, k)
         rng = np.random.default_rng(seed)
         draw = rng.multinomial(shots, probs / probs.sum())
         counts = {int(i): int(c) for i, c in enumerate(draw) if c}
-        exact = float(probs[problem.solution_mask()].sum())
+        exact = float(probs[problem.reference_solution_mask()].sum())
 
-    mask = problem.solution_mask()
+    mask = problem.reference_solution_mask()
     valid_counts = {x: c for x, c in counts.items() if mask[x]}
     hits = sum(valid_counts.values())
     best = max(valid_counts, key=valid_counts.get, default=None)

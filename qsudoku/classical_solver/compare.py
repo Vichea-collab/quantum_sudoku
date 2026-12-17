@@ -18,7 +18,8 @@ class Comparison:
     def brute_force_expected(self) -> float:
         """Average guesses for blind search without replacement."""
         sp = self.grover.problem
-        return (sp.space + 1) / (sp.n_solutions + 1) if sp.n_solutions else float(sp.space)
+        m = sp.reference_n_solutions             # reference baseline: uses the brute-force count
+        return (sp.space + 1) / (m + 1) if m else float(sp.space)
 
     def rows(self) -> list[dict]:
         c, g = self.classical, self.grover

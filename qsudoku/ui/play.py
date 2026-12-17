@@ -142,7 +142,7 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
         return
     res = measure(grid, k)
     problem = res.problem
-    mask = problem.solution_mask()
+    mask = problem.reference_solution_mask()
     if problem.space <= 16:
         counts = [(x, res.counts.get(x, 0)) for x in range(problem.space)]
     else:
@@ -162,17 +162,19 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
 
 def _lens_for_grid(grid: tuple[int, ...]) -> dict | None:
     from ..quantum_circuit.grover import SearchProblem, optimal_iterations
+    from ..simulation.emulator import oracle_marks
     from ..simulation.grover import AER_QUBIT_LIMIT, digit_counts
 
     if all(grid):
         return None
     sp = SearchProblem.from_grid(grid)
     sol, non = digit_counts(sp)
-    k_opt = optimal_iterations(sp.space, max(sp.n_solutions, 1))
+    m = int(oracle_marks(sp).sum())          # the simulator's count, for this visualisation
+    k_opt = optimal_iterations(sp.space, max(m, 1))
     return {
         "key": "".join(map(str, grid)),
         "blanks": list(sp.blanks),
-        "N": sp.space, "M": sp.n_solutions,
+        "N": sp.space, "M": m,
         "sol": sol.tolist(), "non": non.tolist(),
         "kOpt": k_opt, "kMax": max(2 * k_opt + 2, 6),
         "searchQubits": sp.n_search, "helperQubits": sp.n_flags,

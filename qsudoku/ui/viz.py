@@ -87,7 +87,7 @@ def plot_histogram(result: GroverResult, top: int = 8, ax=None, log: bool = Fals
     """Measurement histogram. Orange = fillings that satisfy every rule."""
     sp = result.problem
     items = result.top_outcomes[:top]
-    mask = sp.solution_mask()
+    mask = sp.reference_solution_mask()
     if ax is None:
         fig, ax = plt.subplots(figsize=(7, 3))
     else:
@@ -110,7 +110,7 @@ def plot_histogram(result: GroverResult, top: int = 8, ax=None, log: bool = Fals
 
 def plot_success_curve(problem: SearchProblem, k_used: int | None = None, ax=None):
     """P(success) after k Grover rounds. Too many rounds rotates past the answer."""
-    M = max(problem.n_solutions, 1)
+    M = max(problem.reference_n_solutions, 1)
     k_opt = optimal_iterations(problem.space, M)
     k_max = max(2 * k_opt + 2, 6)
     curve = success_curve(problem.space, M, k_max)
@@ -123,7 +123,7 @@ def plot_success_curve(problem: SearchProblem, k_used: int | None = None, ax=Non
     if k_used is not None and k_used <= k_max and k_used != k_opt:
         ax.scatter([k_used], [curve[k_used]], color=RED, zorder=3, s=60, label=f"used: k = {k_used}")
     ax.set_xlabel("Grover rounds (oracle + diffuser)"); ax.set_ylabel("P(measure a solution)")
-    ax.set_title("Success probability vs. number of rounds")
+    ax.set_title("Success probability vs. number of rounds (theory, reference M)")
     ax.set_ylim(0, 1.05); ax.legend(frameon=False)
     _style(ax)
     fig.tight_layout()

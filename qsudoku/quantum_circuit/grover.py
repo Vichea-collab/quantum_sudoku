@@ -83,7 +83,7 @@ class SearchProblem:
     def space(self) -> int:
         return 4 ** self.n_blanks
 
-    # -- classical view of the same rules (used for the fast backend and checking)
+    # -- brute-force view of the same rules (reference only: tests and labelled baselines)
     def values(self, x: int) -> tuple[int, ...]:
         return tuple(((x >> (2 * i)) & 3) + 1 for i in range(self.n_blanks))
 
@@ -94,8 +94,8 @@ class SearchProblem:
         return tuple(g)
 
     @lru_cache(maxsize=128)
-    def solution_mask(self) -> np.ndarray:
-        """Boolean array over all 4^k assignments: True where every rule holds."""
+    def reference_solution_mask(self) -> np.ndarray:
+        """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
         if self.impossible_clues:
             return np.zeros(self.space, dtype=bool)
         xs = np.arange(self.space, dtype=np.int64)
@@ -109,11 +109,13 @@ class SearchProblem:
         return ok
 
     @property
-    def n_solutions(self) -> int:
-        return int(self.solution_mask().sum())
+    def reference_n_solutions(self) -> int:
+        """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
+        return int(self.reference_solution_mask().sum())
 
-    def solution_indices(self) -> list[int]:
-        return [int(x) for x in np.flatnonzero(self.solution_mask())]
+    def reference_solution_indices(self) -> list[int]:
+        """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
+        return [int(x) for x in np.flatnonzero(self.reference_solution_mask())]
 
     def __hash__(self) -> int:           # frozen dataclass with ndarray cache -> keep hashable
         return hash((self.grid, self.blanks, self.pairs, self.forbidden))
@@ -185,15 +187,18 @@ def _clue_controls(qc: QuantumCircuit, bits: list[Qubit], forbidden: frozenset[i
     return bits
 
 
-def build_oracle(problem: SearchProblem) -> QuantumCircuit:
-    """Mark valid assignments and restore every wire after the phase flip."""
-    qc = QuantumCircuit(problem.n_qubits, name="Oracle")
-    if problem.impossible_clues:
-        return qc
+def build_oracle_compute(problem: SearchProblem) -> tuple[QuantumCircuit, list[int]]:
+    """The oracle's compute block and the qubits that are all 1 exactly when a filling is valid.
 
-    search = qc.qubits[:problem.n_search]
-    flags = iter(qc.qubits[problem.n_search:])
-    compute = qc.copy_empty_like()
+    An empty list (with possible clues) means every filling is valid. The block uses only
+    X, CX and CCX gates, so it permutes basis states; the oracle is compute, phase flip, uncompute.
+    """
+    compute = QuantumCircuit(problem.n_qubits, name="Compute")
+    if problem.impossible_clues:
+        return compute, []
+
+    search = compute.qubits[:problem.n_search]
+    flags = iter(compute.qubits[problem.n_search:])
     valid_controls = []
 
     for a, b in problem.oracle_pairs:
@@ -214,9 +219,18 @@ def build_oracle(problem: SearchProblem) -> QuantumCircuit:
         bits = search[2 * i:2 * i + 2]
         valid_controls.extend(_clue_controls(compute, bits, problem.forbidden[i], flags))
 
+    return compute, [compute.find_bit(q).index for q in valid_controls]
+
+
+def build_oracle(problem: SearchProblem) -> QuantumCircuit:
+    """Mark valid assignments and restore every wire after the phase flip."""
+    qc = QuantumCircuit(problem.n_qubits, name="Oracle")
+    if problem.impossible_clues:
+        return qc
+    compute, valid_controls = build_oracle_compute(problem)
     if valid_controls:
         qc.compose(compute, inplace=True)
-        _mcz(qc, valid_controls)
+        _mcz(qc, [qc.qubits[i] for i in valid_controls])
         qc.compose(compute.inverse(), inplace=True)
     else:
         qc.global_phase = math.pi

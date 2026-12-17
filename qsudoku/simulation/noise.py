@@ -23,7 +23,7 @@ class NoiseComparison:
     depth: int
 
     def success_rate(self, counts: dict[int, int]) -> float:
-        mask = self.problem.solution_mask()
+        mask = self.problem.reference_solution_mask()
         return sum(count for x, count in counts.items() if mask[x]) / self.shots
 
 
@@ -59,7 +59,7 @@ def _noise_simulator(error_rate: float):
 
 def _compare_aer_noise(problem: SearchProblem, error_rate: float, shots: int, seed: int,
                        levels: tuple[int, ...]) -> list[tuple[NoiseComparison, QuantumCircuit]]:
-    iterations = optimal_iterations(problem.space, problem.n_solutions)
+    iterations = optimal_iterations(problem.space, problem.reference_n_solutions)
     circuit = build_grover_circuit(problem, iterations)
     ideal_simulator = _noise_simulator(0)
     noisy_simulator = _noise_simulator(error_rate) if error_rate else None

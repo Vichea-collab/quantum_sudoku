@@ -9,7 +9,8 @@ from qsudoku.quantum_circuit.grover import (
     optimal_iterations,
     theoretical_success,
 )
-from qsudoku.simulation.grover import run_grover, simulate_fast, statevector_probabilities
+from qsudoku.simulation.emulator import oracle_marks
+from qsudoku.simulation.grover import run_grover, simulate_emulator, statevector_probabilities
 from qsudoku.simulation.noise import compare_aer_noise, run_aer_noise_lab
 
 
@@ -24,8 +25,8 @@ def test_problem_sizes_follow_levels():
         q = p.PRESETS[level][0]
         sp = SearchProblem.from_grid(q.grid)
         assert sp.n_search == 2 * n and sp.space == 4 ** n
-        assert sp.n_solutions == 1
-        assert sp.to_grid(sp.solution_indices()[0]) == q.solution
+        assert sp.reference_n_solutions == 1
+        assert sp.to_grid(sp.reference_solution_indices()[0]) == q.solution
 
 
 def test_pruning_shrinks_search():
@@ -33,14 +34,14 @@ def test_pruning_shrinks_search():
     assert SearchProblem.from_grid(q.grid, prune=True).n_blanks == 0
 
 
-def test_solution_mask_cache_evicts_old_puzzles():
+def test_reference_mask_cache_evicts_old_puzzles():
     first = SearchProblem.from_grid(p.PRESETS["Easy"][0].grid)
-    original = first.solution_mask()
+    original = first.reference_solution_mask()
     for seed in range(160):
-        SearchProblem.from_grid(p.new_puzzle("Easy", seed=seed).grid).solution_mask()
+        SearchProblem.from_grid(p.new_puzzle("Easy", seed=seed).grid).reference_solution_mask()
 
-    assert SearchProblem.solution_mask.cache_info().currsize == 128
-    refreshed = first.solution_mask()
+    assert SearchProblem.reference_solution_mask.cache_info().currsize == 128
+    refreshed = first.reference_solution_mask()
     assert refreshed is not original
     np.testing.assert_array_equal(refreshed, original)
 
@@ -64,11 +65,11 @@ def test_complete_puzzle_needs_no_qubits():
 
 
 @pytest.mark.parametrize("name", ["Easy 1", "Easy 3"])
-def test_circuit_matches_fast_simulator_exactly(name):
+def test_circuit_matches_emulator_exactly(name):
     q = next(x for x in p.PRESETS["Easy"] if x.name == name)
     sp = SearchProblem.from_grid(q.grid)
     for k in (0, 1, 3, 12):
-        assert np.allclose(statevector_probabilities(sp, k), simulate_fast(sp, k), rtol=0, atol=1e-9)
+        assert np.allclose(statevector_probabilities(sp, k), simulate_emulator(sp, k), rtol=0, atol=1e-9)
 
 
 def test_oracle_marks_only_solutions_and_restores_helpers():
@@ -77,9 +78,9 @@ def test_oracle_marks_only_solutions_and_restores_helpers():
     q = p.PRESETS["Easy"][1]
     sp = SearchProblem.from_grid(q.grid)
     oracle = build_oracle(sp)
-    mask = sp.solution_mask()
+    mask = sp.reference_solution_mask()
     rng = np.random.default_rng(0)
-    xs = set(sp.solution_indices()) | set(int(v) for v in rng.integers(0, sp.space, 40))
+    xs = set(sp.reference_solution_indices()) | set(int(v) for v in rng.integers(0, sp.space, 40))
     for x in xs:                              # basis state |x>|flags=0>
         prep = QuantumCircuit(sp.n_qubits)
         for i in range(sp.n_search):
@@ -91,10 +92,10 @@ def test_oracle_marks_only_solutions_and_restores_helpers():
         assert np.isclose(overlap, -1.0 if mask[x] else 1.0), (x, overlap)
 
 
-def test_fast_matches_theory():
+def test_emulator_matches_theory():
     sp = SearchProblem.from_grid(p.PRESETS["Hard"][0].grid)
     for k in (1, 50, 201, 300):
-        prob = simulate_fast(sp, k)[sp.solution_mask()].sum()
+        prob = simulate_emulator(sp, k)[sp.reference_solution_mask()].sum()
         assert np.isclose(prob, theoretical_success(sp.space, 1, k))
 
 
@@ -189,7 +190,7 @@ def test_conflicting_clues_leave_no_marked_fillings(backend):
 def test_a_valid_measurement_can_be_less_frequent_than_an_invalid_one(monkeypatch):
     q = p.PRESETS["Easy"][0]
     problem = SearchProblem.from_grid(q.grid)
-    (valid,) = problem.solution_indices()
+    (valid,) = problem.reference_solution_indices()
     invalid = (valid + 1) % problem.space
     counts = {invalid: 3, valid: 1}
     monkeypatch.setattr("qsudoku.simulation.grover._run_aer", lambda *_: counts)
@@ -230,6 +231,40 @@ def test_closed_form_marginals_match_simulation(level):
 def test_closed_form_handles_several_solutions():
     from qsudoku.simulation.grover import closed_form_marginals, digit_marginals
     sp = SearchProblem.from_grid(p.parse("1234/3412/..../...."))     # 8 blanks, 4 solutions
-    assert sp.n_solutions == 4
+    assert sp.reference_n_solutions == 4
     for k in (0, 1, 2):
         assert np.allclose(closed_form_marginals(sp, k), digit_marginals(sp, k), atol=1e-9)
+
+
+ALL_PRESETS = [q for level in p.PRESETS.values() for q in level]
+
+
+@pytest.mark.parametrize("q", ALL_PRESETS, ids=lambda q: q.name)
+def test_oracle_marks_come_from_the_circuit_and_match_the_reference(q):
+    sp = SearchProblem.from_grid(q.grid)
+    np.testing.assert_array_equal(oracle_marks(sp), sp.reference_solution_mask())
+
+
+def test_emulator_handles_the_widest_hard_circuit():
+    sp = SearchProblem.from_grid(p.parse("...1/...3/4.12/1.34"))   # 32 qubits
+    np.testing.assert_array_equal(oracle_marks(sp), sp.reference_solution_mask())
+
+
+@pytest.mark.parametrize("name", ["Easy 1", "Easy 3", "Medium 1"])
+def test_emulator_matches_qiskit_statevector(name):
+    q = next(x for lvl in p.PRESETS.values() for x in lvl if x.name == name)
+    sp = SearchProblem.from_grid(q.grid)
+    for k in (0, 1, 3, 12):
+        assert np.allclose(statevector_probabilities(sp, k), simulate_emulator(sp, k), atol=1e-9)
+
+
+def test_emulator_rejects_gates_it_cannot_evaluate(monkeypatch):
+    from qiskit import QuantumCircuit
+    sp = SearchProblem.from_grid(p.PRESETS["Easy"][0].grid)
+    bad = QuantumCircuit(sp.n_qubits)
+    bad.h(0)
+    monkeypatch.setattr("qsudoku.simulation.emulator.build_oracle_compute", lambda _: (bad, [0]))
+    oracle_marks.cache_clear()
+    with pytest.raises(ValueError, match="h"):
+        oracle_marks(sp)
+    oracle_marks.cache_clear()
