@@ -115,3 +115,50 @@ def test_aer_noise_experiment_shows_transpiler_levels_and_mitigation():
     assert [metric.label for metric in at.metric] == ["Ideal success", "Noisy success", "ZNE estimate"]
     assert list(at.table[-2].value.index) == [0, 1, 2, 3]
     assert list(at.table[-1].value.index) == ["1×", "3×", "5×"]
+
+
+def test_compare_shows_grover_runs_and_trial_spread():
+    at = fresh()
+    open_tab(at, "Compare")
+    text = page_text(at)
+    assert "Grover is probabilistic" in " ".join(c.value for c in at.caption)
+    assert "Runs" in text and "Oracle queries" in text
+    assert "reference: uses the brute-force solution count" in text
+    assert any(e.label == "Grover runs" for e in at.expander)
+
+
+def test_quantum_counting_section_estimates_solutions_on_easy():
+    at = fresh()
+    at.session_state.game = Game(PRESETS["Easy"][0])
+    open_tab(at, "Experiments")
+    next(b for b in at.button if b.label == "Run quantum counting").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    labels = [m.label for m in at.metric]
+    assert "Estimated solutions" in labels and "Suggested rounds" in labels
+    assert next(m for m in at.metric if m.label == "Estimated solutions").value.startswith("1")
+
+
+def test_quantum_counting_section_explains_wide_circuits():
+    at = fresh()
+    at.session_state.game = Game(PRESETS["Medium"][0])
+    open_tab(at, "Experiments")
+    assert "too wide for quantum counting" in " ".join(c.value for c in at.caption)
+
+
+def test_query_scaling_section_plots_fitted_exponents():
+    at = fresh()
+    open_tab(at, "Experiments")
+    next(b for b in at.button if b.label == "Run scaling experiment").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert "Grover's advantage is over unstructured search" in " ".join(c.value for c in at.caption)
+    assert any(m.label == "Grover exponent" for m in at.metric)
+
+
+def test_device_section_runs_on_a_hard_board():
+    at = fresh()
+    at.session_state.game = Game(PRESETS["Hard"][0])
+    open_tab(at, "Experiments")
+    next(b for b in at.button if b.label == "Run on IBM device model").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert "IBM device model" in " ".join(str(t.value.columns.tolist()) for t in at.table)
+    assert "fake_brisbane" in " ".join(c.value for c in at.caption)
