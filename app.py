@@ -349,16 +349,24 @@ def solve_section(active: bool) -> None:
                                     "guesses on average (reference: uses the brute-force solution count)",
                                     "#AEB5CB")])
                   + "</div>")
+    # BBHT stops at the first valid measurement, so this is 1 / runs when it solves.
+    g_runs = max(len(gr.attempts), 1)
+    g_valid = sum(a.valid for a in gr.attempts) if gr.attempts else int(gr.solved)
     st.markdown(
         f'<div class="panel comparison-summary{" duo" if effort else ""}">'
-        '<div><h3>Success rate</h3>'
-        + R.solver_bars([("Backtracking", 1.0 if cl.solved else 0.0, R.QUBIT),
-                         ("Grover", spread.solved_rate, R.AMBER)])
+        '<div><h3>Valid measurements per run</h3>'
+        + R.solver_bars([("Backtracking", 1.0 if cl.solved else 0.0, R.QUBIT,
+                          f"{int(cl.solved)} of 1 run"),
+                         ("Grover", g_valid / g_runs, R.AMBER,
+                          f"{g_valid} of {g_runs} run{'s' if g_runs != 1 else ''}")])
         + "</div>" + effort + "</div>",
         unsafe_allow_html=True)
-    st.caption("Backtracking is deterministic. Grover is probabilistic: each run measures one random filling "
-               f"and checks it. {spread.trials} runs: {spread.mean_queries:.0f} ± {spread.std_queries:.0f} "
-               "oracle queries.")
+    st.caption("Backtracking is deterministic: its one run always ends on the solution. Grover is "
+               "probabilistic: each run measures one random filling and checks it against the rules, so most "
+               "runs measure an invalid filling. Over "
+               f"{spread.trials} repeats, Grover solved within the query budget in "
+               f"{round(spread.solved_rate * spread.trials)}/{spread.trials}, using "
+               f"{spread.mean_queries:.0f} ± {spread.std_queries:.0f} oracle queries.")
     if gr.attempts:
         with st.expander("Grover runs"):
             st.table(pd.DataFrame([{

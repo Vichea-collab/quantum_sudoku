@@ -177,3 +177,20 @@ def test_compare_shows_grover_simulated_time_next_to_backtracking_time():
     open_tab(at, "Compare")
     text = page_text(at)
     assert "Time (simulated)" in text and "Time on this computer" not in text
+
+
+def test_compare_shows_valid_measurements_per_run_instead_of_success_rate():
+    import re
+    at = fresh()
+    open_tab(at, "Compare")
+    text = page_text(at)
+    assert "Valid measurements per run" in text and "Success rate" not in text
+    assert "1 of 1 run" in text                      # backtracking: one deterministic run, always valid
+    assert re.search(r"1 of \d+ runs?", text.split("Valid measurements per run")[1])
+    assert "solved within the query budget in" in " ".join(c.value for c in at.caption)
+
+
+def test_solver_bars_show_a_custom_value_label():
+    from qsudoku.ui.render import solver_bars
+    html = solver_bars([("Grover", 1 / 30, "#f80", "1 of 30 runs")])
+    assert "1 of 30 runs" in html and "3.3%" in html

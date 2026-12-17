@@ -57,9 +57,14 @@ def _bar_row(name: str, width_pct: float, colour: str, value: str, unit: str = "
             f'</span></span><span class="hb-val">{value}</span></div>')
 
 
-def solver_bars(rows: list[tuple[str, float, str]]) -> str:
-    """[(name, fraction, colour)] -> horizontal bars like the proposal mockup."""
-    out = [_bar_row(name, 100 * frac, colour, f"{100 * frac:.1f}%") for name, frac, colour in rows]
+def solver_bars(rows: list[tuple]) -> str:
+    """[(name, fraction, colour[, detail])] -> horizontal bars like the proposal mockup."""
+    out = []
+    for name, frac, colour, *detail in rows:
+        value = f"{100 * frac:.1f}%"
+        if detail:
+            value += f'<span class="hb-unit">{esc(detail[0])}</span>'
+        out.append(_bar_row(name, 100 * frac, colour, value))
     return f'<div class="hb">{"".join(out)}</div>'
 
 
