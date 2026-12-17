@@ -110,8 +110,6 @@ Both solvers found the right answer for **all 30 test puzzles**. Average work fo
 
 To get the same numbers again, the notebook uses fixed inputs: `benchmark(n_puzzles=10, seed=100)` and the Easy 1 puzzle (`PRESETS["Easy"][0]`).
 
-[docs/feedback-response.md](docs/feedback-response.md) explains what we changed after our lecturer's feedback.
-
 ## Project folders
 
 | Folder | What is inside |
@@ -121,4 +119,3 @@ To get the same numbers again, the notebook uses fixed inputs: `benchmark(n_puzz
 | `qsudoku/` | Our Python code: puzzles, solvers, Grover, noise |
 | `notebooks/` | The notebook |
 | `tests/` | The tests |
-| `docs/` | Our report ([PDF](docs/Quantum_Sudoku_Solver-Report.pdf), [Word](docs/Quantum_Sudoku_Solver-Report.docx)) and [diagrams](docs/diagram/) |
