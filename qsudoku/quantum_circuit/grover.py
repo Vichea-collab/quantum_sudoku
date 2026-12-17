@@ -10,10 +10,10 @@ import numpy as np
 from qiskit import ClassicalRegister, QuantumCircuit
 from qiskit.circuit import Qubit
 
-from ..classical_solver.puzzle import DIGITS, PEERS, Grid, blanks, is_consistent
+from ..classical_solver.puzzle import DIGITS, PEERS, Grid, blanks, is_consistent, is_solved
 from ..classical_solver.solver import propagate
 
-MAX_BLANKS = 10  # 4^10 = ~1M fillings: the most the NumPy simulator will search
+MAX_BLANKS = 10  # 4^10 = ~1M fillings: the most the oracle emulator will search
 
 
 # ------------------------------------------------------------- the problem ----
@@ -27,7 +27,7 @@ class SearchProblem:
     prefilled: int = 0                           # cells fixed by classical pruning
 
     @classmethod
-    def from_grid(cls, grid: Grid, prune: bool = False) -> "SearchProblem":
+    def from_grid(cls, grid: Grid, prune: bool = False) -> SearchProblem:
         prefilled = 0
         if prune:
             g2, moves = propagate(grid)
@@ -83,7 +83,7 @@ class SearchProblem:
     def space(self) -> int:
         return 4 ** self.n_blanks
 
-    # -- classical view of the same rules (used for the fast backend and checking)
+    # -- reading a measured outcome
     def values(self, x: int) -> tuple[int, ...]:
         return tuple(((x >> (2 * i)) & 3) + 1 for i in range(self.n_blanks))
 
@@ -93,9 +93,19 @@ class SearchProblem:
             g[cell] = v
         return tuple(g)
 
+    def is_valid_outcome(self, x: int) -> bool:
+        """Check one measured filling against the Sudoku rules (a rule checker)."""
+        return is_solved(self.to_grid(x))
+
+    def valid_share(self, counts: dict[int, int]) -> float:
+        """Share of measured shots whose filling passes the Sudoku rules."""
+        shots = sum(counts.values())
+        return sum(c for x, c in counts.items() if self.is_valid_outcome(x)) / shots if shots else 0.0
+
+    # -- brute-force ground truth (tests and labelled baselines only; the search never uses it)
     @lru_cache(maxsize=128)
-    def solution_mask(self) -> np.ndarray:
-        """Boolean array over all 4^k assignments: True where every rule holds."""
+    def reference_solution_mask(self) -> np.ndarray:
+        """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
         if self.impossible_clues:
             return np.zeros(self.space, dtype=bool)
         xs = np.arange(self.space, dtype=np.int64)
@@ -109,11 +119,19 @@ class SearchProblem:
         return ok
 
     @property
-    def n_solutions(self) -> int:
-        return int(self.solution_mask().sum())
+    def reference_n_solutions(self) -> int:
+        """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
+        return int(self.reference_solution_mask().sum())
 
-    def solution_indices(self) -> list[int]:
-        return [int(x) for x in np.flatnonzero(self.solution_mask())]
+    def reference_solution_indices(self) -> list[int]:
+        """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
+        return [int(x) for x in np.flatnonzero(self.reference_solution_mask())]
+
+    @property
+    def reference_blind_guesses(self) -> float:
+        """Average guesses for blind search without replacement (uses the brute-force count)."""
+        m = self.reference_n_solutions
+        return (self.space + 1) / (m + 1) if m else float(self.space)
 
     def __hash__(self) -> int:           # frozen dataclass with ndarray cache -> keep hashable
         return hash((self.grid, self.blanks, self.pairs, self.forbidden))
@@ -136,9 +154,7 @@ def theoretical_success(space: int, n_solutions: int, k: int) -> float:
 
 
 def success_curve(space: int, n_solutions: int, k_max: int) -> np.ndarray:
-    ks = np.arange(k_max + 1)
-    theta = math.asin(math.sqrt(n_solutions / space))
-    return np.sin((2 * ks + 1) * theta) ** 2
+    return np.array([theoretical_success(space, n_solutions, k) for k in range(k_max + 1)])
 
 
 # ---------------------------------------------------------------- circuits ----
@@ -185,15 +201,18 @@ def _clue_controls(qc: QuantumCircuit, bits: list[Qubit], forbidden: frozenset[i
     return bits
 
 
-def build_oracle(problem: SearchProblem) -> QuantumCircuit:
-    """Mark valid assignments and restore every wire after the phase flip."""
-    qc = QuantumCircuit(problem.n_qubits, name="Oracle")
-    if problem.impossible_clues:
-        return qc
+def build_oracle_compute(problem: SearchProblem) -> tuple[QuantumCircuit, list[int]]:
+    """The oracle's compute block and the qubits that are all 1 exactly when a filling is valid.
 
-    search = qc.qubits[:problem.n_search]
-    flags = iter(qc.qubits[problem.n_search:])
-    compute = qc.copy_empty_like()
+    An empty list (with possible clues) means every filling is valid. The block uses only
+    X, CX and CCX gates, so it permutes basis states; the oracle is compute, phase flip, uncompute.
+    """
+    compute = QuantumCircuit(problem.n_qubits, name="Compute")
+    if problem.impossible_clues:
+        return compute, []
+
+    search = compute.qubits[:problem.n_search]
+    flags = iter(compute.qubits[problem.n_search:])
     valid_controls = []
 
     for a, b in problem.oracle_pairs:
@@ -214,9 +233,18 @@ def build_oracle(problem: SearchProblem) -> QuantumCircuit:
         bits = search[2 * i:2 * i + 2]
         valid_controls.extend(_clue_controls(compute, bits, problem.forbidden[i], flags))
 
+    return compute, [compute.find_bit(q).index for q in valid_controls]
+
+
+def build_oracle(problem: SearchProblem) -> QuantumCircuit:
+    """Mark valid assignments and restore every wire after the phase flip."""
+    qc = QuantumCircuit(problem.n_qubits, name="Oracle")
+    if problem.impossible_clues:
+        return qc
+    compute, valid_controls = build_oracle_compute(problem)
     if valid_controls:
         qc.compose(compute, inplace=True)
-        _mcz(qc, valid_controls)
+        _mcz(qc, [qc.qubits[i] for i in valid_controls])
         qc.compose(compute.inverse(), inplace=True)
     else:
         qc.global_phase = math.pi

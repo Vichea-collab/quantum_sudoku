@@ -207,6 +207,14 @@ def new_puzzle(level: str, seed: int | None = None) -> Puzzle:
     return generate(LEVELS[level], seed=seed, level=level)
 
 
+def pick_puzzle(level: str, current: Puzzle | None = None) -> Puzzle:
+    """A fresh random puzzle at `level` that is not the board already on screen."""
+    puzzle = new_puzzle(level)
+    while current is not None and puzzle.grid == current.grid:
+        puzzle = new_puzzle(level)
+    return puzzle
+
+
 def _preset(level: str, text: str, name: str) -> Puzzle:
     grid = parse(text)
     sols = all_solutions(grid, 2)

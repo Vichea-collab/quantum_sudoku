@@ -2,6 +2,7 @@
 qiskit==2.6.1
 qiskit-aer==0.18.0
 mitiq==1.1.0
+qiskit-ibm-runtime==0.52.1  # only its fake_provider (FakeBrisbane noise model); no IBM account
 numpy==2.2.6
 matplotlib==3.11.2
 pylatexenc==2.11        # Qiskit's matplotlib circuit drawer needs it

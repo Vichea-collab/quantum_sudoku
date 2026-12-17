@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import io
+import random
 from pathlib import Path
 
 import matplotlib
@@ -19,11 +20,15 @@ import streamlit.components.v1 as components
 from qsudoku.classical_solver import puzzle as pz
 from qsudoku.classical_solver.compare import benchmark
 from qsudoku.classical_solver.game import Game
-from qsudoku.classical_solver.puzzle import new_puzzle, rc
+from qsudoku.classical_solver.puzzle import rc
 from qsudoku.classical_solver.runtime import run_big_stack
 from qsudoku.classical_solver.solver import solve as classical_solve
-from qsudoku.quantum_circuit.grover import SearchProblem, optimal_iterations
-from qsudoku.simulation.grover import AER_QUBIT_LIMIT, circuit_stats, run_grover
+from qsudoku.quantum_circuit.grover import SearchProblem, build_diffuser, optimal_iterations
+from qsudoku.quantum_algorithms.counting import min_counting_qubits, quantum_count
+from qsudoku.quantum_algorithms.scaling import fit_exponent, grover_trials, query_scaling
+from qsudoku.quantum_algorithms.search import run_grover
+from qsudoku.simulation.grover import AER_QUBIT_LIMIT, circuit_stats
+from qsudoku.simulation.hardware import device_experiment
 from qsudoku.simulation.noise import noise_problem, run_aer_noise_lab
 from qsudoku.ui import render as R
 from qsudoku.ui import viz
@@ -50,20 +55,13 @@ def demo_mode() -> bool:
 def init_state() -> None:
     if "game" in ss:
         return
-    puzzle = pz.PRESETS["Easy"][0] if demo_mode() else new_puzzle("Easy")
-    ss.game = Game(puzzle, start_timer=False)
+    ss.game = Game(pz.pick_puzzle("Easy"), start_timer=False)
     ss.game_started = False
     ss.ui = UiState()
 
 
 def start(level: str) -> None:
-    if demo_mode():
-        puzzle = pz.PRESETS[level][0]
-    else:
-        puzzle = new_puzzle(level)
-        while puzzle.grid == ss.game.puzzle.grid:
-            puzzle = new_puzzle(level)
-    ss.game = Game(puzzle)
+    ss.game = Game(pz.pick_puzzle(level, ss.game.puzzle))
     ss.ui = UiState(game_no=ss.ui.game_no + 1, last_nonce=ss.ui.last_nonce)
     ss.ui.say("info", f"New {level} puzzle.")
 
@@ -79,7 +77,7 @@ def on_board() -> None:
         return
     seed = 7 if demo_mode() else None
     apply_action(ss.game, ss.ui, action,
-                 grover=lambda grid: heavy(run_grover, grid, shots=256, seed=seed),
+                 grover=lambda grid: heavy(run_grover, grid, seed=seed),
                  measure=lambda grid, k: heavy(run_grover, grid, iterations=k, shots=1024, seed=seed))
 
 
@@ -91,8 +89,32 @@ def solve_both(grid: pz.Grid, cpr: bool, gpr: bool, backend: str):
     return cl, gr
 
 
-def _circuit_png(grid: pz.Grid, expand: bool) -> tuple[bytes, int]:
-    fig = viz.plot_circuit(SearchProblem.from_grid(grid), expand_oracle=expand)
+@st.cache_resource(max_entries=32, show_spinner=False)
+def grover_spread(grid: pz.Grid, gpr: bool):
+    return heavy(grover_trials, grid, trials=20, prune=gpr)
+
+
+@st.cache_resource(max_entries=16, show_spinner=False)
+def counting_result(grid: pz.Grid, t: int):
+    return quantum_count(SearchProblem.from_grid(grid), t=t, seed=7)
+
+
+@st.cache_resource(max_entries=1, show_spinner=False)
+def scaling_rows():
+    return heavy(query_scaling)
+
+
+@st.cache_resource(max_entries=16, show_spinner=False)
+def device_result(grid: pz.Grid):
+    return device_experiment(SearchProblem.from_grid(grid))
+
+
+def _circuit_png(grid: pz.Grid, view: str) -> tuple[bytes, int]:
+    problem = SearchProblem.from_grid(grid)
+    if view == "Diffuser gates":
+        fig = build_diffuser(problem.n_search).draw("mpl", fold=-1, style=viz.CIRCUIT_STYLE)
+    else:
+        fig = viz.plot_circuit(problem, expand_oracle=(view == "Oracle gates"))
     buf = io.BytesIO()
     render_dpi = 130
     fig.savefig(buf, format="png", dpi=render_dpi, bbox_inches="tight")
@@ -103,8 +125,8 @@ def _circuit_png(grid: pz.Grid, expand: bool) -> tuple[bytes, int]:
 
 
 @st.cache_data(max_entries=24, show_spinner=False)
-def circuit_png(grid: pz.Grid, expand: bool) -> tuple[bytes, int]:
-    return heavy(_circuit_png, grid, expand)
+def circuit_png(grid: pz.Grid, view: str) -> tuple[bytes, int]:
+    return heavy(_circuit_png, grid, view)
 
 
 @st.cache_data(max_entries=24, show_spinner=False)
@@ -113,8 +135,8 @@ def cost_at(grid: pz.Grid, k: int):
 
 
 @st.cache_data(show_spinner=False)
-def bench_rows(n: int):
-    return benchmark(n_puzzles=n, backend="fast", seed=100)
+def bench_rows(n: int, seed: int):
+    return benchmark(n_puzzles=n, backend="emulator", seed=seed)
 
 
 # ================================================================ styling =====
@@ -216,11 +238,11 @@ iframe[title="app.qsudoku_board"]{display:block;}
 
 .circuit{background:#fff; border:1px solid var(--line); border-radius:14px; padding:1.2rem; overflow:auto;}
 .circuit img{display:block; margin:0 auto; width:auto; max-width:100%; max-height:520px;}
-.circuit.oracle{width:100%; max-height:min(76vh,44rem);
+.circuit.gate-detail{width:fit-content; max-width:100%; max-height:min(70vh,40rem); margin-inline:auto;
   padding:clamp(.625rem,2vw,1.2rem);}
-.circuit.oracle img{width:var(--oracle-width); max-width:max(100%,calc(var(--oracle-width) * .55));
+.circuit.gate-detail img{width:var(--gate-width); max-width:max(100%,calc(var(--gate-width) * .7));
   max-height:none; height:auto;}
-.circuit.oracle:focus-visible{outline:2px solid var(--qubit); outline-offset:2px;}
+.circuit.gate-detail:focus-visible{outline:2px solid var(--qubit); outline-offset:2px;}
 
 .bench-scroll{max-width:100%; overflow-x:auto;}
 table.bench{width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;}
@@ -282,20 +304,16 @@ def solve_section(active: bool) -> None:
     head.markdown(R.section_head("Solver comparison"), unsafe_allow_html=True)
     with opts.popover("Settings", use_container_width=True):
         cpr = st.toggle("Prune before backtracking", value=False,
-                        help="Fill forced cells, then try the blank with the fewest candidates first.")
+                        help="Fill cells that the rules determine before searching.")
         gpr = st.toggle("Prune before Grover", value=False,
-                        help="Fill forced cells before building the circuit. This can solve the whole puzzle.")
+                        help="Fill cells the rules determine. This often solves the board.")
         n_q = SearchProblem.from_grid(grid, gpr).n_qubits
-        backend = "auto"
-        if 0 < n_q <= AER_QUBIT_LIMIT:
-            backend = st.radio("Grover simulator", ["auto", "fast"], horizontal=True,
-                               format_func={"auto": "Automatic", "fast": "NumPy"}.__getitem__,
-                               help="Automatic uses Qiskit Aer for this circuit. NumPy simulates its ideal amplitudes.")
-        elif n_q > AER_QUBIT_LIMIT:
-            backend = "fast"
-            st.caption(f"NumPy selected for this {n_q}-qubit circuit.")
+        if n_q <= AER_QUBIT_LIMIT:
+            backend = st.radio("Grover simulator", ["auto", "aer", "emulator"], horizontal=True,
+                               help="Aer simulates every gate. The emulator runs the oracle's gates on every possible filling, then applies the diffuser.")
         else:
-            st.caption("Pruning filled every blank. The simulator is unnecessary.")
+            backend = "emulator"
+            st.caption(f"Oracle emulator selected for this {n_q}-qubit circuit.")
 
     if not active:
         return
@@ -308,6 +326,7 @@ def solve_section(active: bool) -> None:
     )
     with st.spinner("Solving…"):
         cl, gr = solve_both(grid, cpr, gpr, backend)
+        spread = grover_spread(grid, gpr)
     sp = gr.problem
     left, right = st.columns(2, gap="medium")
     with left:
@@ -323,26 +342,47 @@ def solve_section(active: bool) -> None:
         st.markdown(
             '<div class="panel"><h3>Grover\'s search</h3><div class="row">' + body
             + R.stats([("Oracle queries", f"{gr.oracle_queries}"),
+                       ("Runs", f"{len(gr.attempts)}"),
+                       ("Time (simulated)", f"{gr.elapsed * 1000:.1f} ms"),
                        ("Qubits", f"{sp.n_search} + {sp.n_flags} helpers"),
                        ("Simulator", "Qiskit Aer" if gr.backend == "aer" else
-                        "NumPy (exact)" if gr.backend == "fast" else "none needed")])
+                        "Oracle emulator" if gr.backend == "emulator" else "none needed")])
             + "</div></div>", unsafe_allow_html=True)
 
     effort = ""
     if sp.n_blanks:
-        blind = (sp.space + 1) / (sp.n_solutions + 1) if sp.n_solutions else sp.space
+        blind = sp.reference_blind_guesses     # reference baseline: uses the brute-force count
         effort = ('<div><h3>Search effort</h3>'
                   + R.effort_bars([("Backtracking", cl.tries, "digits tried", R.QUBIT),
                                    ("Grover", gr.oracle_queries, "oracle queries", R.AMBER),
-                                   ("Blind guessing", blind, "guesses on average", "#AEB5CB")])
+                                   ("Blind guessing", blind,
+                                    "guesses on average (reference: uses the brute-force solution count)",
+                                    "#AEB5CB")])
                   + "</div>")
+    # BBHT stops at the first valid measurement, so this is 1 / runs when it solves.
+    g_runs = max(len(gr.attempts), 1)
+    g_valid = sum(a.valid for a in gr.attempts) if gr.attempts else int(gr.solved)
     st.markdown(
         f'<div class="panel comparison-summary{" duo" if effort else ""}">'
-        '<div><h3>Success rate</h3>'
-        + R.solver_bars([("Backtracking", 1.0 if cl.solved else 0.0, R.QUBIT),
-                         ("Grover", gr.success_probability, R.AMBER)])
+        '<div><h3>Valid measurements per run</h3>'
+        + R.solver_bars([("Backtracking", 1.0 if cl.solved else 0.0, R.QUBIT,
+                          f"{int(cl.solved)} of 1 run"),
+                         ("Grover", g_valid / g_runs, R.AMBER,
+                          f"{g_valid} of {g_runs} run{'s' if g_runs != 1 else ''}")])
         + "</div>" + effort + "</div>",
         unsafe_allow_html=True)
+    st.caption("Backtracking always does the same steps, and its one run ends on the solution. Grover is "
+               "probabilistic: each run measures one random filling and checks it against the rules, so most "
+               "runs measure a wrong filling. Over "
+               f"{spread.trials} repeats, Grover solved within the query budget in "
+               f"{round(spread.solved_rate * spread.trials)}/{spread.trials}, using "
+               f"{spread.mean_queries:.0f} ± {spread.std_queries:.0f} oracle queries.")
+    if gr.attempts:
+        with st.expander("Grover runs"):
+            st.table(pd.DataFrame([{
+                "Run": i, "Rounds k": a.rounds, "Measured digits": "".join(map(str, sp.values(a.outcome))),
+                "Valid": "Yes" if a.valid else "No",
+            } for i, a in enumerate(gr.attempts, 1)]).set_index("Run"))
     for n in gr.notes:
         st.markdown(R.note("warn", R.esc(n)), unsafe_allow_html=True)
 
@@ -386,26 +426,31 @@ def replay(grid: pz.Grid, trace, upto: int) -> tuple[pz.Grid, str]:
 def circuit_section() -> None:
     grid = ss.game.puzzle.grid
     sp = SearchProblem.from_grid(grid)
-    k = optimal_iterations(sp.space, max(sp.n_solutions, 1))
-    expand = st.toggle("Show oracle gates", value=False,
-                       help="The oracle marks valid fillings, then resets the helper qubits.")
-    image, display_width = circuit_png(grid, expand)
+    k = optimal_iterations(sp.space, 1)        # the original puzzle has one solution by construction
+    view = st.radio("Circuit view", ["Overview", "Oracle gates", "Diffuser gates"],
+                    horizontal=True, key="grover_circuit_view")
+    image, display_width = circuit_png(grid, view)
     png = base64.b64encode(image).decode()
-    view = 'class="circuit"'
-    alt = "Grover circuit diagram"
-    if expand:
-        view = ('class="circuit oracle" role="region" aria-label="Expanded oracle circuit" tabindex="0" '
-                f'style="--oracle-width:{display_width}px"')
-        alt = "Expanded oracle gate diagram"
-    st.markdown(f'<div {view}><img alt="{alt}" '
+    diagram = {
+        "Overview": "Grover circuit diagram",
+        "Oracle gates": "Expanded oracle circuit",
+        "Diffuser gates": "Expanded diffuser circuit",
+    }[view]
+    frame = 'class="circuit"'
+    if view != "Overview":
+        frame = (f'class="circuit gate-detail" role="region" aria-label="{diagram}" tabindex="0" '
+                 f'style="--gate-width:{display_width}px"')
+    st.markdown(f'<div {frame}><img alt="{diagram}" '
                 f'src="data:image/png;base64,{png}"></div>',
                 unsafe_allow_html=True)
-    caption = f"{sp.n_search} search qubits (two per blank) and {sp.n_flags} oracle helper qubits."
-    if not expand:
-        caption += f" One round shown. The full circuit uses {k}."
-    elif not sp.n_flags:
-        caption += " The oracle checks these clues using the search qubits alone."
-    st.caption(caption)
+    qubits = f"{sp.n_search} search qubits (two per blank) and {sp.n_flags} oracle helper qubits."
+    captions = {
+        "Overview": f"{qubits} One Grover round shown. Estimates below use {k} fixed rounds.",
+        "Oracle gates": f"{qubits} The oracle flips the phase of valid fillings and uncomputes its checks.",
+        "Diffuser gates": (f"The diffuser reflects amplitudes about their mean on the {sp.n_search} "
+                           "search qubits."),
+    }
+    st.caption(captions[view])
     st.markdown(f"### Estimates for {k} rounds")
     s = cost_at(grid, k)
     resources = {
@@ -490,12 +535,104 @@ def noise_section(active: bool) -> None:
         } for row in comparisons]).set_index("Level"))
 
         st.markdown("#### Linear zero-noise extrapolation")
-        st.caption("Mitiq fits a line to the folded level-1 circuits and estimates success at zero noise.")
+        st.caption("Mitiq makes the noise stronger on purpose (1×, 3×, 5×), fits a line through the results, "
+                   "and estimates the success rate with zero noise.")
         st.table(pd.DataFrame([{
             "Noise scale": f"{sample.scale}×",
             "CX gates": sample.cx_gates,
             "Measured success": f"{sample.success:.1%}",
         } for sample in mitigation.samples]).set_index("Noise scale"))
+
+
+def counting_section(active: bool) -> None:
+    with st.expander("Quantum counting"):
+        st.caption("Quantum counting uses phase estimation to estimate how many fillings are valid, so the "
+                   "number of rounds comes from a quantum circuit instead of a classical count.")
+        grid = ss.game.puzzle.grid
+        sp = SearchProblem.from_grid(grid)
+        t_min = min_counting_qubits(sp.space)
+        t_max = min(7, AER_QUBIT_LIMIT - sp.n_qubits)
+        if t_max < t_min:
+            st.caption(f"This puzzle needs at least {t_min} counting qubits plus its {sp.n_qubits} circuit "
+                       f"qubits. That is too wide for quantum counting on a laptop simulator (limit "
+                       f"{AER_QUBIT_LIMIT} qubits). Try an Easy puzzle.")
+            return
+        with st.form("quantum_counting"):
+            if t_max > t_min:
+                t = st.slider("Counting qubits t", t_min, t_max, t_min,
+                              help=f"At least {t_min}: we need 2^t ≥ π·√N to find a single solution.")
+            else:
+                t = t_min
+                st.caption(f"{t} counting qubits")
+            submitted = st.form_submit_button("Run quantum counting")
+        if not active:
+            return
+        if submitted:
+            with st.spinner("Running phase estimation…"):
+                ss.counting = ((grid, t), counting_result(grid, t))
+        previous = ss.get("counting")
+        if previous is None or previous[0] != (grid, t):
+            return
+        r = previous[1]
+        estimate, rounds, outcome = st.columns(3)
+        estimate.metric("Estimated solutions", f"{r.rounded} (≈ {r.estimate:.2f})")
+        rounds.metric("Suggested rounds", f"{r.suggested_rounds}")
+        outcome.metric("Most frequent outcome", f"{r.best} of {2 ** r.t}")
+        st.bar_chart(pd.DataFrame({"Shots": [r.counts.get(b, 0) for b in range(2 ** r.t)]},
+                                  index=pd.Index(range(2 ** r.t), name="Counting register")))
+        st.caption(f"{r.shots:,} shots · M ≈ N·sin²(π·b/2^t) with N = {sp.space:,}")
+
+
+def scaling_section(active: bool) -> None:
+    with st.expander("Query scaling"):
+        st.caption("BBHT Grover runs on puzzles with 2–8 blanks (3 puzzles × 20 runs each, oracle emulator).")
+        with st.form("query_scaling"):
+            submitted = st.form_submit_button("Run scaling experiment")
+        if not active:
+            return
+        if submitted:
+            ss.scaling_ran = True
+        if not ss.get("scaling_ran"):
+            return
+        with st.spinner("Running Grover on every puzzle size…"):
+            rows = scaling_rows()
+        spaces = [r.space for r in rows]
+        grover, blind = st.columns(2)
+        grover.metric("Grover exponent", f"{fit_exponent(spaces, [r.grover_mean for r in rows]):.2f}",
+                      help="Growth rate a in queries ≈ N^a. Grover in theory: 0.5.")
+        blind.metric("Blind-guessing exponent", f"{fit_exponent(spaces, [r.blind_mean for r in rows]):.2f}",
+                     help="Growth rate a in guesses ≈ N^a. Blind guessing in theory: 1.")
+        fig = viz.plot_query_scaling(rows)
+        st.pyplot(fig)
+        plt.close(fig)
+        st.caption("Grover's advantage is over unstructured search, like blind guessing. Backtracking uses "
+                   "the structure of Sudoku, so it is not a fair comparison for Grover.")
+
+
+def device_section(active: bool) -> None:
+    with st.expander("Device noise"):
+        st.caption("Two blanks · the same Grover circuit, without noise and on a model of a real IBM chip")
+        with st.form("device_noise"):
+            submitted = st.form_submit_button("Run on IBM device model")
+        if not active:
+            return
+        problem = noise_problem(ss.game.puzzle)
+        if submitted:
+            with st.spinner("Transpiling for the device and simulating its noise…"):
+                ss.device = (problem.grid, device_result(problem.grid))
+        previous = ss.get("device")
+        if previous is None or previous[0] != problem.grid:
+            return
+        exp = previous[1]
+        st.table(pd.DataFrame([{
+            "Grover rounds": run.rounds,
+            "Two-qubit gates": run.two_qubit_gates,
+            "Depth": run.depth,
+            "Ideal Aer": f"{run.success(problem, run.ideal):.1%}",
+            "IBM device model": f"{run.success(problem, run.noisy):.1%}",
+        } for run in exp.runs]).set_index("Grover rounds"))
+        st.caption(f"{exp.backend_name} · {exp.runs[0].shots:,} shots per circuit · the model uses the real "
+                   "chip's measured gate, readout and decoherence errors and its qubit layout.")
 
 
 def levels_section(active: bool) -> None:
@@ -508,12 +645,15 @@ def levels_section(active: bool) -> None:
         return
     if submitted:
         ss.benchmark_size = n
+        ss.benchmark_seed = random.randrange(1_000_000)     # new random puzzles on every run
     n = ss.get("benchmark_size")
     if n is None:
         return
-    st.caption(f"{n} puzzles per difficulty level")
+    seed = ss.benchmark_seed
+    st.caption(f"{n} random puzzles per difficulty level (seed {seed}). "
+               f"Run benchmark(n_puzzles={n}, seed={seed}) to repeat it.")
     with st.spinner("Solving puzzles…"):
-        st.markdown(R.bench_table(bench_rows(n)), unsafe_allow_html=True)
+        st.markdown(R.bench_table(bench_rows(n, seed)), unsafe_allow_html=True)
 
 
 # ================================================================== main =====
@@ -546,6 +686,9 @@ def main() -> None:
             with circuit:
                 circuit_section()
         noise_section(experiments.open)
+        counting_section(experiments.open)
+        scaling_section(experiments.open)
+        device_section(experiments.open)
         levels_section(experiments.open)
     if not started:
         start_dialog()

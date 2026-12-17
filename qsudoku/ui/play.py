@@ -6,11 +6,12 @@ UI state; `board_props` is everything the component needs to draw itself.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from ..classical_solver.game import Game
 from ..classical_solver.puzzle import CELLS, DIGITS, LEVELS, PEERS, rc
+from ..classical_solver.solver import solve
 
 GroverFn = Callable[[tuple[int, ...]], object]          # grid -> GroverResult
 MeasureFn = Callable[[tuple[int, ...], int], object]    # (grid, rounds) -> GroverResult
@@ -35,17 +36,20 @@ class UiState:
         self.sel_token += 1
 
 
+def _is_new(ui: UiState, action: dict) -> bool:
+    """The component resends its last value on every rerun; a fresh nonce marks a new action."""
+    nonce = action.get("nonce")
+    return isinstance(nonce, int) and nonce != ui.last_nonce
+
+
 def new_game_request(ui: UiState, action: dict | None) -> str | None:
     """Return the requested difficulty for a new game action with a fresh nonce."""
-    if not isinstance(action, dict) or action.get("type") != "new":
-        return None
-    nonce = action.get("nonce")
-    if not isinstance(nonce, int) or nonce == ui.last_nonce:
+    if not isinstance(action, dict) or action.get("type") != "new" or not _is_new(ui, action):
         return None
     level = action.get("level")
     if not isinstance(level, str) or level not in LEVELS:
         return None
-    ui.last_nonce = nonce
+    ui.last_nonce = action["nonce"]
     return level
 
 
@@ -57,12 +61,9 @@ def _where(i: int) -> str:
 def apply_action(game: Game, ui: UiState, action: dict | None, grover: GroverFn | None = None,
                  measure: MeasureFn | None = None) -> bool:
     """Apply one action. Returns False if it was a repeat (same nonce) or malformed."""
-    if not isinstance(action, dict):
+    if not isinstance(action, dict) or not _is_new(ui, action):
         return False
-    nonce = action.get("nonce")
-    if not isinstance(nonce, int) or nonce == ui.last_nonce:
-        return False
-    ui.last_nonce = nonce
+    ui.last_nonce = action["nonce"]
 
     sel = action.get("sel")
     ui.sel = sel if isinstance(sel, int) and 0 <= sel < CELLS else None
@@ -92,8 +93,15 @@ def apply_action(game: Game, ui: UiState, action: dict | None, grover: GroverFn 
             cell, _, why = h
             ui.select(cell)
             ui.say("info", why)
+    elif kind == "chint":
+        _solver_hint(game, ui, solve, "classical", "Backtracking found no valid filling for this board.",
+                     lambda r: f"Backtracking filled {{cell}} after {r.tries} digit tries "
+                               f"({r.elapsed * 1000:.2f} ms).")
     elif kind == "qhint":
-        _quantum_hint(game, ui, grover)
+        if grover is not None:
+            _solver_hint(game, ui, grover, "quantum", "No valid filling measured. Try again.",
+                         lambda r: f"Grover filled {{cell}} after {len(r.attempts)} runs "
+                                   f"({r.oracle_queries} oracle queries).")
     elif kind == "measure":
         _measure(game, ui, measure, action.get("k"))
     else:
@@ -121,19 +129,21 @@ def _digit(game: Game, ui: UiState, d: int) -> None:
         ui.say("ok", "Correct.")
 
 
-def _quantum_hint(game: Game, ui: UiState, grover: GroverFn | None) -> None:
+def _solver_hint(game: Game, ui: UiState, run: Callable, kind: str, failed: str,
+                 report: Callable[[object], str]) -> None:
+    """Solve the current board with `run`, then reveal the selected cell (or the first empty one)."""
     grid = game.solver_grid
     cells = [i for i, v in enumerate(grid) if v == 0]
-    if game.over or not cells or grover is None:
+    if game.over or not cells:
         return
-    res = grover(grid)
+    res = run(grid)
     if not res.solved:
-        ui.say("warn", "No valid filling measured. Try again.")
+        ui.say("warn", failed)
         return
     cell = ui.sel if ui.sel in cells else cells[0]
     game.reveal(cell, res.solution[cell])
     ui.select(cell)
-    ui.say("quantum", f"Grover filled {_where(cell)} in {res.iterations} rounds.")
+    ui.say(kind, report(res).format(cell=_where(cell)))
 
 
 def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
@@ -142,14 +152,13 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
         return
     res = measure(grid, k)
     problem = res.problem
-    mask = problem.solution_mask()
     if problem.space <= 16:
         counts = [(x, res.counts.get(x, 0)) for x in range(problem.space)]
     else:
         counts = sorted(res.top_outcomes[:8])
     outcomes = [
         {"bits": f"{x:0{problem.n_search}b}", "digits": "".join(map(str, problem.values(x))),
-         "count": count, "ok": bool(mask[x])}
+         "count": count, "ok": problem.is_valid_outcome(x)}
         for x, count in counts
     ]
     other = res.shots - sum(count for _, count in counts)
@@ -157,32 +166,30 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
         outcomes.append({"bits": "Other", "digits": "", "count": other, "ok": False})
     ui.measure = {"key": "".join(map(str, grid)), "k": k, "shots": res.shots, "outcomes": outcomes,
                   "hit": res.success_probability,
-                  "backend": "Qiskit Aer" if res.backend == "aer" else "NumPy"}
+                  "backend": "Qiskit Aer" if res.backend == "aer" else "Oracle emulator"}
 
 
 def _lens_for_grid(grid: tuple[int, ...]) -> dict | None:
+    """Data for Grover's view of `grid`: the browser turns it into probabilities."""
     from ..quantum_circuit.grover import SearchProblem, optimal_iterations
+    from ..simulation.emulator import oracle_marks
     from ..simulation.grover import AER_QUBIT_LIMIT, digit_counts
 
     if all(grid):
         return None
     sp = SearchProblem.from_grid(grid)
     sol, non = digit_counts(sp)
-    k_opt = optimal_iterations(sp.space, max(sp.n_solutions, 1))
+    m = int(oracle_marks(sp).sum())          # the simulator's count, for this visualisation
+    k_opt = optimal_iterations(sp.space, max(m, 1))
     return {
         "key": "".join(map(str, grid)),
         "blanks": list(sp.blanks),
-        "N": sp.space, "M": sp.n_solutions,
+        "N": sp.space, "M": m,
         "sol": sol.tolist(), "non": non.tolist(),
         "kOpt": k_opt, "kMax": max(2 * k_opt + 2, 6),
         "searchQubits": sp.n_search, "helperQubits": sp.n_flags,
         "aer": sp.n_qubits <= AER_QUBIT_LIMIT,
     }
-
-
-def lens_props(game: Game) -> dict | None:
-    """Data for Grover's view of the CURRENT board: the browser turns it into probabilities."""
-    return _lens_for_grid(game.solver_grid)
 
 
 def board_props(game: Game, ui: UiState) -> dict:

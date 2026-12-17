@@ -110,7 +110,7 @@ function HistogramPlot({measurement, percent}) {
 
 export function GroverPanel({visible, board, search, rounds, stage, playing, busyMeasure,
                              onRoundsChange, onPlay, onStep, onReset, onMeasure}) {
-  const simulator = search?.aer ? "Qiskit Aer" : "NumPy";
+  const simulator = search?.aer ? "Qiskit Aer" : "Oracle emulator";
   const stageNote = {
     prepare: "Hadamards create a uniform superposition.",
     oracle: `Round ${rounds + 1} · Oracle flips valid phases.`,
@@ -159,6 +159,8 @@ export function GroverPanel({visible, board, search, rounds, stage, playing, bus
         </div>
         <GroverCurve search={search} rounds={rounds} onRoundsChange={onRoundsChange} />
         <p className="curve-cap">Click or drag the curve to inspect any round.</p>
+        <p className="curve-cap" id="g-sim-view">Simulator's-eye view. A quantum computer can't show these
+          probabilities; each shot returns one measured filling.</p>
         <div className="measure">
           <div className="measure-row">
             <button className="mbtn" id="g-measure" title={`${rounds} ${roundUnit(rounds)} on ${simulator}`}

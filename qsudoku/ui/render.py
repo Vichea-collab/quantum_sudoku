@@ -57,9 +57,14 @@ def _bar_row(name: str, width_pct: float, colour: str, value: str, unit: str = "
             f'</span></span><span class="hb-val">{value}</span></div>')
 
 
-def solver_bars(rows: list[tuple[str, float, str]]) -> str:
-    """[(name, fraction, colour)] -> horizontal bars like the proposal mockup."""
-    out = [_bar_row(name, 100 * frac, colour, f"{100 * frac:.1f}%") for name, frac, colour in rows]
+def solver_bars(rows: list[tuple]) -> str:
+    """[(name, fraction, colour[, detail])] -> horizontal bars like the proposal mockup."""
+    out = []
+    for name, frac, colour, *detail in rows:
+        value = f"{100 * frac:.1f}%"
+        if detail:
+            value += f'<span class="hb-unit">{esc(detail[0])}</span>'
+        out.append(_bar_row(name, 100 * frac, colour, value))
     return f'<div class="hb">{"".join(out)}</div>'
 
 
@@ -87,27 +92,30 @@ def section_head(title: str) -> str:
     return f'<div class="sec"><h2>{esc(title)}</h2></div>'
 
 
+def _log_bar(value: float, top: float, colour: str) -> str:
+    return (f'<span class="lb" style="width:{100 * math.log10(max(value, 1)) / top:.0f}%;'
+            f'background:{colour}"></span>')
+
+
 def bench_table(rows: list[dict]) -> str:
     levels = list(dict.fromkeys(r["level"] for r in rows))
     body = []
     for lv in levels:
         rs = [r for r in rows if r["level"] == lv]
         tries = np.mean([r["classical_tries"] for r in rs])
-        q = rs[0]["grover_queries"]
+        q = np.mean([r["grover_queries"] for r in rs])
         brute = np.mean([r["brute_force_avg"] for r in rs])
         ok = all(r["grover_correct"] and r["classical_correct"] for r in rs)
         succ = np.mean([r["grover_success"] for r in rs])
         top = math.log10(max(brute, 10))
-        bar = lambda v, col: (f'<span class="lb" style="width:{100 * math.log10(max(v, 1)) / top:.0f}%;'
-                              f'background:{col}"></span>')
         body.append(
             f'<tr><th>{esc(lv)}</th><td>{rs[0]["fillings"]:,}</td>'
-            f'<td><div class="lbw">{bar(tries, QUBIT)}<span>{tries:.1f}</span></div></td>'
-            f'<td><div class="lbw">{bar(q, AMBER)}<span>{q}</span></div></td>'
-            f'<td><div class="lbw">{bar(brute, "#AEB5CB")}<span>{brute:,.0f}</span></div></td>'
+            f'<td><div class="lbw">{_log_bar(tries, top, QUBIT)}<span>{tries:.1f}</span></div></td>'
+            f'<td><div class="lbw">{_log_bar(q, top, AMBER)}<span>{q:.1f}</span></div></td>'
+            f'<td><div class="lbw">{_log_bar(brute, top, "#AEB5CB")}<span>{brute:,.0f}</span></div></td>'
             f'<td>{100 * succ:.1f}%</td><td>{"All correct" if ok else "Mismatch"}</td></tr>')
     return ('<div class="bench-scroll" role="region" aria-label="Benchmark results" tabindex="0">'
             '<table class="bench"><thead><tr><th>Level</th><th>Fillings</th><th>Backtracking tries</th>'
-            '<th>Grover queries</th><th>Blind guessing (avg)</th><th>Grover success</th><th>Answers</th>'
+            '<th>Grover queries (avg)</th><th>Blind guessing (avg)</th><th>Grover success</th><th>Answers</th>'
             f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
             '<p class="muted small">Log scale within each level.</p>')

@@ -12,7 +12,7 @@ from ..quantum_circuit.grover import (
     optimal_iterations,
     success_curve,
 )
-from ..simulation.grover import GroverResult
+from ..quantum_algorithms.search import GroverResult
 
 NAVY, BLUE, ORANGE, MAGENTA, RED, GREY = "#1B2142", "#3E5BDB", "#D9822B", "#9B1B4E", "#F0605D", "#C9CDD6"
 
@@ -87,14 +87,13 @@ def plot_histogram(result: GroverResult, top: int = 8, ax=None, log: bool = Fals
     """Measurement histogram. Orange = fillings that satisfy every rule."""
     sp = result.problem
     items = result.top_outcomes[:top]
-    mask = sp.solution_mask()
     if ax is None:
         fig, ax = plt.subplots(figsize=(7, 3))
     else:
         fig = ax.figure
     labels = [outcome_label(sp, x) for x, _ in items]
     vals = [c / result.shots for _, c in items]
-    cols = [ORANGE if mask[x] else BLUE for x, _ in items]
+    cols = [ORANGE if sp.is_valid_outcome(x) else BLUE for x, _ in items]
     ax.bar(range(len(items)), vals, color=cols)
     ax.set_xticks(range(len(items)), labels, fontfamily="monospace")
     ax.set_ylabel("Probability"); ax.set_xlabel("Measured filling of the blanks (digits in reading order)")
@@ -110,7 +109,7 @@ def plot_histogram(result: GroverResult, top: int = 8, ax=None, log: bool = Fals
 
 def plot_success_curve(problem: SearchProblem, k_used: int | None = None, ax=None):
     """P(success) after k Grover rounds. Too many rounds rotates past the answer."""
-    M = max(problem.n_solutions, 1)
+    M = max(problem.reference_n_solutions, 1)
     k_opt = optimal_iterations(problem.space, M)
     k_max = max(2 * k_opt + 2, 6)
     curve = success_curve(problem.space, M, k_max)
@@ -123,7 +122,7 @@ def plot_success_curve(problem: SearchProblem, k_used: int | None = None, ax=Non
     if k_used is not None and k_used <= k_max and k_used != k_opt:
         ax.scatter([k_used], [curve[k_used]], color=RED, zorder=3, s=60, label=f"used: k = {k_used}")
     ax.set_xlabel("Grover rounds (oracle + diffuser)"); ax.set_ylabel("P(measure a solution)")
-    ax.set_title("Success probability vs. number of rounds")
+    ax.set_title("Success probability vs. number of rounds (theory, reference M)")
     ax.set_ylim(0, 1.05); ax.legend(frameon=False)
     _style(ax)
     fig.tight_layout()
@@ -138,7 +137,7 @@ def plot_effort(rows: list[dict]):
     fig, ax = plt.subplots(figsize=(7, 3.4))
     ax.bar(x - w, [mean("classical_tries", l) for l in levels], w, color=BLUE, label="Classical backtracking (tries)")
     ax.bar(x, [mean("grover_queries", l) for l in levels], w, color=ORANGE, label="Grover (oracle queries)")
-    ax.bar(x + w, [mean("brute_force_avg", l) for l in levels], w, color=GREY, label="Unstructured brute force (avg)")
+    ax.bar(x + w, [mean("brute_force_avg", l) for l in levels], w, color=GREY, label="Blind guessing (avg)")
     ax.set_yscale("log"); ax.set_xticks(x, levels)
     ax.set_ylabel("Steps (log scale)"); ax.set_title("Search effort by level")
     ax.legend(frameon=False, fontsize=8)
@@ -166,4 +165,30 @@ def plot_constraint_graph(problem: SearchProblem, ax=None, *, oracle_only: bool 
     ax.set_xlim(-1.35, 1.35); ax.set_ylim(-1.35, 1.35); ax.set_aspect("equal"); ax.axis("off")
     title = "Oracle pair checks" if oracle_only else "Sudoku pair rules"
     ax.set_title(f"{title} ({len(pairs)})", color=NAVY, fontsize=10)
+    return fig
+
+
+def plot_query_scaling(rows, ax=None):
+    """Search cost vs. number of fillings N (log-log), with fitted exponents a in cost ~ N^a."""
+    from ..quantum_algorithms.scaling import fit_exponent
+
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(7, 3.6))
+    else:
+        fig = ax.figure
+    spaces = [r.space for r in rows]
+    series = [("Grover (BBHT oracle queries)", [r.grover_mean for r in rows], ORANGE, "o"),
+              ("Blind guessing (reference)", [r.blind_mean for r in rows], GREY, "s"),
+              ("Backtracking (digit tries)", [r.backtracking_mean for r in rows], BLUE, "^")]
+    for label, costs, colour, marker in series:
+        fit = f" · N^{fit_exponent(spaces, costs):.2f}" if len(rows) > 1 else ""
+        ax.plot(spaces, costs, marker=marker, color=colour, lw=2, label=label + fit)
+    ax.set_xscale("log", base=4)
+    ax.set_yscale("log")
+    ax.set_xlabel("Candidate fillings N = 4^blanks")
+    ax.set_ylabel("Average cost")
+    ax.set_title("How search cost grows with the puzzle")
+    ax.legend(frameon=False, fontsize=8)
+    _style(ax)
+    fig.tight_layout()
     return fig
