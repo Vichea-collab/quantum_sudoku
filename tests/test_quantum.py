@@ -212,3 +212,20 @@ def test_valid_outcome_check_agrees_with_reference_everywhere():
 def test_valid_outcome_is_false_for_conflicting_clues():
     sp = SearchProblem.from_grid(p.parse("2..2/2341/..23/3214"))
     assert not any(sp.is_valid_outcome(x) for x in range(sp.space))
+
+
+def test_oracle_marks_builds_qiskit_circuits_on_the_big_stack_thread(monkeypatch):
+    # Streamlit's script thread segfaults inside Qiskit on macOS; Grover's view calls this there.
+    import threading
+    import qsudoku.simulation.emulator as emulator
+    real, seen = emulator.build_oracle_compute, []
+
+    def spy(problem):
+        seen.append(threading.current_thread().name)
+        return real(problem)
+
+    monkeypatch.setattr(emulator, "build_oracle_compute", spy)
+    oracle_marks.cache_clear()
+    oracle_marks(SearchProblem.from_grid(p.PRESETS["Easy"][0].grid))
+    oracle_marks.cache_clear()
+    assert seen == ["big-stack-worker"]

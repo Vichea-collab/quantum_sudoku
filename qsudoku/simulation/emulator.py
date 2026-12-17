@@ -12,6 +12,7 @@ from functools import lru_cache
 import numpy as np
 from qiskit import QuantumCircuit
 
+from ..classical_solver.runtime import run_big_stack
 from ..quantum_circuit.grover import SearchProblem, build_oracle_compute
 
 _PERMUTATION_GATES = {"x", "cx", "ccx", "mcx"}
@@ -33,7 +34,15 @@ def _run_bit_planes(circuit: QuantumCircuit, planes: np.ndarray) -> None:
 
 @lru_cache(maxsize=128)
 def oracle_marks(problem: SearchProblem) -> np.ndarray:
-    """Which search-register basis states the oracle circuit phase-flips (bool, length space)."""
+    """Which search-register basis states the oracle circuit phase-flips (bool, length space).
+
+    Grover's view calls this on Streamlit's script thread, where building Qiskit circuits can
+    segfault on macOS, so the circuit work runs on a big-stack thread like every other Qiskit call.
+    """
+    return run_big_stack(_oracle_marks, problem)
+
+
+def _oracle_marks(problem: SearchProblem) -> np.ndarray:
     if problem.impossible_clues:
         return np.zeros(problem.space, dtype=bool)
     compute, controls = build_oracle_compute(problem)
