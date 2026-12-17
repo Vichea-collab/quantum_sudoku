@@ -23,7 +23,8 @@ from qsudoku.classical_solver.puzzle import new_puzzle, rc
 from qsudoku.classical_solver.runtime import run_big_stack
 from qsudoku.classical_solver.solver import solve as classical_solve
 from qsudoku.quantum_circuit.grover import SearchProblem, optimal_iterations
-from qsudoku.simulation.grover import AER_QUBIT_LIMIT, circuit_stats, run_grover
+from qsudoku.quantum_algorithms.search import run_grover
+from qsudoku.simulation.grover import AER_QUBIT_LIMIT, circuit_stats
 from qsudoku.simulation.noise import noise_problem, run_aer_noise_lab
 from qsudoku.ui import render as R
 from qsudoku.ui import viz
@@ -76,7 +77,7 @@ def on_board() -> None:
         return
     seed = 7 if demo_mode() else None
     apply_action(ss.game, ss.ui, action,
-                 grover=lambda grid: heavy(run_grover, grid, shots=256, seed=seed),
+                 grover=lambda grid: heavy(run_grover, grid, seed=seed),
                  measure=lambda grid, k: heavy(run_grover, grid, iterations=k, shots=1024, seed=seed))
 
 
@@ -111,7 +112,7 @@ def cost_at(grid: pz.Grid, k: int):
 
 @st.cache_data(show_spinner=False)
 def bench_rows(n: int):
-    return benchmark(n_puzzles=n, backend="fast", seed=100)
+    return benchmark(n_puzzles=n, backend="emulator", seed=100)
 
 
 # ================================================================ styling =====
@@ -274,11 +275,11 @@ def solve_section(active: bool) -> None:
                         help="Fill cells the rules determine. This often solves the board.")
         n_q = SearchProblem.from_grid(grid, gpr).n_qubits
         if n_q <= AER_QUBIT_LIMIT:
-            backend = st.radio("Grover simulator", ["auto", "aer", "fast"], horizontal=True,
-                               help="Aer simulates circuit gates. Fast simulates amplitudes with NumPy.")
+            backend = st.radio("Grover simulator", ["auto", "aer", "emulator"], horizontal=True,
+                               help="Aer simulates every gate. The emulator evaluates the oracle's gates on every basis state, then applies the diffuser.")
         else:
-            backend = "fast"
-            st.caption(f"NumPy selected for this {n_q}-qubit circuit.")
+            backend = "emulator"
+            st.caption(f"Oracle emulator selected for this {n_q}-qubit circuit.")
 
     if not active:
         return
@@ -308,7 +309,7 @@ def solve_section(active: bool) -> None:
             + R.stats([("Oracle queries", f"{gr.oracle_queries}"),
                        ("Qubits", f"{sp.n_search} + {sp.n_flags} helpers"),
                        ("Simulator", "Qiskit Aer" if gr.backend == "aer" else
-                        "NumPy (exact)" if gr.backend == "fast" else "none needed")])
+                        "Oracle emulator" if gr.backend == "emulator" else "none needed")])
             + "</div></div>", unsafe_allow_html=True)
 
     effort = ""

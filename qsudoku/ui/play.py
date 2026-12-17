@@ -133,7 +133,8 @@ def _quantum_hint(game: Game, ui: UiState, grover: GroverFn | None) -> None:
     cell = ui.sel if ui.sel in cells else cells[0]
     game.reveal(cell, res.solution[cell])
     ui.select(cell)
-    ui.say("quantum", f"Grover filled {_where(cell)} in {res.iterations} rounds.")
+    ui.say("quantum", f"Grover filled {_where(cell)} after {len(res.attempts)} runs "
+                       f"({res.oracle_queries} oracle queries).")
 
 
 def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
@@ -156,7 +157,7 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
         outcomes.append({"bits": "Other", "digits": "", "count": other, "ok": False})
     ui.measure = {"key": "".join(map(str, grid)), "k": k, "shots": res.shots, "outcomes": outcomes,
                   "hit": res.success_probability,
-                  "backend": "Qiskit Aer" if res.backend == "aer" else "NumPy"}
+                  "backend": "Qiskit Aer" if res.backend == "aer" else "Oracle emulator"}
 
 
 def _lens_for_grid(grid: tuple[int, ...]) -> dict | None:

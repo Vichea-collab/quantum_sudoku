@@ -72,8 +72,8 @@ def test_erase_undo_autonotes_hint():
 def test_quantum_hint_uses_solver_result():
     g, ui = setup()
     sol = g.puzzle.solution
-    fake = lambda grid: SimpleNamespace(solved=True, solution=sol, exact_probability=1.0,
-                                        iterations=12, problem=SimpleNamespace(space=256, n_blanks=4))
+    fake = lambda grid: SimpleNamespace(solved=True, solution=sol, attempts=(None,) * 3, oracle_queries=17,
+                                        problem=SimpleNamespace(space=256, n_blanks=4))
     act(g, ui, 1, type="qhint", sel=None)            # no solver given: nothing happens
     assert g.hints_used == 0
     i = blank(g)
@@ -81,6 +81,7 @@ def test_quantum_hint_uses_solver_result():
     act(g, ui, 2, type="digit", digit=wrong, sel=i)
     apply_action(g, ui, {"nonce": 3, "type": "qhint", "sel": i}, grover=fake)
     assert g.hints_used == 1 and ui.msg_kind == "quantum" and g.values[i] == sol[i]
+    assert "3 runs" in ui.msg_text and "17 oracle queries" in ui.msg_text
 
 
 def test_unknown_or_malformed_actions_are_rejected():
@@ -141,9 +142,9 @@ def test_lens_props_follow_the_current_board():
 
 
 def test_measure_action_stores_result_for_the_board():
-    from qsudoku.simulation.grover import run_grover
+    from qsudoku.quantum_algorithms.search import run_grover
     g, ui = setup()
-    fn = lambda grid, k: run_grover(grid, iterations=k, backend="fast", seed=1)
+    fn = lambda grid, k: run_grover(grid, iterations=k, backend="emulator", seed=1)
     apply_action(g, ui, {"nonce": 1, "type": "measure", "k": 12, "sel": None}, measure=fn)
     m = board_props(g, ui)["measure"]
     assert m["k"] == 12 and m["hit"] > 0.99
@@ -164,11 +165,11 @@ def test_measure_action_stores_result_for_the_board():
 
 
 def test_small_measurement_histogram_includes_zero_count_outcomes():
-    from qsudoku.simulation.grover import run_grover
+    from qsudoku.quantum_algorithms.search import run_grover
     g, ui = setup()
     for cell in p.blanks(g.puzzle.grid)[:2]:
         g.place(cell, g.puzzle.solution[cell])
-    fn = lambda grid, k: run_grover(grid, iterations=k, backend="fast", shots=8, seed=1)
+    fn = lambda grid, k: run_grover(grid, iterations=k, backend="emulator", shots=8, seed=1)
     apply_action(g, ui, {"nonce": 1, "type": "measure", "k": 0}, measure=fn)
     outcomes = board_props(g, ui)["measure"]["outcomes"]
     assert [o["bits"] for o in outcomes] == [f"{x:04b}" for x in range(16)]

@@ -1,20 +1,19 @@
-"""Run Grover search with Aer or NumPy and estimate circuit cost."""
+"""Grover backends (Qiskit Aer, oracle emulator) and circuit cost estimates."""
 from __future__ import annotations
 
 import math
-import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Literal
 
 import numpy as np
 from qiskit import QuantumCircuit, transpile
 
-from ..classical_solver.puzzle import Grid, is_solved
 from ..classical_solver.runtime import run_big_stack
 from .emulator import oracle_marks
 from ..quantum_circuit.grover import (
     SearchProblem,
     build_grover_circuit,
-    optimal_iterations,
     theoretical_success,
 )
 
@@ -110,99 +109,34 @@ def _aer_counts(simulator, circuit: QuantumCircuit, shots: int, seed: int | None
     return {int(bits, 2): count for bits, count in result.get_counts().items()}
 
 
-def _run_aer_inner(problem: SearchProblem, iterations: int, shots: int, seed: int | None) -> dict[int, int]:
+@lru_cache(maxsize=1)
+def _aer_simulator():
     from qiskit_aer import AerSimulator
+    return AerSimulator(method="statevector", max_parallel_threads=0)
+
+
+@lru_cache(maxsize=64)
+def _compiled_circuit(problem: SearchProblem, iterations: int) -> QuantumCircuit:
+    """Build and transpile once per (puzzle, rounds): BBHT repeats round counts often."""
     qc = build_grover_circuit(problem, iterations, measure=True)
-    sim = AerSimulator(method="statevector", max_parallel_threads=0)
-    tqc = transpile(qc, sim, optimization_level=0)
-    return _aer_counts(sim, tqc, shots, seed)
+    return transpile(qc, _aer_simulator(), optimization_level=0)
+
+
+def _run_aer_inner(problem: SearchProblem, iterations: int, shots: int, seed: int | None) -> dict[int, int]:
+    return _aer_counts(_aer_simulator(), _compiled_circuit(problem, iterations), shots, seed)
 
 
 def _run_aer(problem: SearchProblem, iterations: int, shots: int, seed: int | None) -> dict[int, int]:
     return run_big_stack(_run_aer_inner, problem, iterations, shots, seed)
 
 
-# ------------------------------------------------------------------ result ----
-@dataclass
-class GroverResult:
-    problem: SearchProblem
-    solved: bool
-    solution: Grid | None
-    answer_index: int | None
-    counts: dict[int, int]
-    shots: int
-    iterations: int
-    oracle_queries: int
-    success_probability: float          # measured: share of shots that hit a solution
-    exact_probability: float            # exact p(success) from the simulated state
-    backend: str                        # "aer" | "fast" | "trivial"
-    elapsed: float
-    n_solutions: int
-    notes: list[str] = field(default_factory=list)
-
-    @property
-    def top_outcomes(self) -> list[tuple[int, int]]:
-        return sorted(self.counts.items(), key=lambda kv: -kv[1])
-
-
-def run_grover(grid: Grid, *, prune: bool = False, shots: int = 1024, backend: str = "auto",
-               seed: int | None = None, iterations: int | None = None,
-               aer_limit: int = AER_QUBIT_LIMIT) -> GroverResult:
-    """Solve `grid` with Grover search.
-
-    backend: "auto" (Aer if the circuit fits `aer_limit` qubits, else fast), "aer" or "fast".
-    iterations: override the optimal number of Grover rounds (for the over-rotation demo).
-    """
-    if shots <= 0:
-        raise ValueError("shots must be positive")
-    t0 = time.perf_counter()
-    problem = SearchProblem.from_grid(grid, prune=prune)
-    n_qubits = problem.n_qubits
-    notes: list[str] = []
-    M = problem.reference_n_solutions
-
-    if problem.n_blanks == 0:
-        ok = is_solved(problem.grid)
-        if not ok:
-            notes.append("This puzzle has no solution.")
-        elif problem.prefilled:
-            notes.append("Classical pruning already decided every cell: no quantum search needed.")
-        else:
-            notes.append("The puzzle is already complete: no quantum search needed.")
-        return GroverResult(problem, ok, problem.grid if ok else None, 0 if ok else None, {0: shots}, shots, 0, 0,
-                            1.0 if ok else 0.0, 1.0 if ok else 0.0, "trivial",
-                            time.perf_counter() - t0, M, notes)
-    if M == 0:
-        notes.append("This puzzle has no solution.")
-
-    k = optimal_iterations(problem.space, M) if iterations is None else iterations
-    if M > 1:
-        notes.append(f"{M} solutions exist; the number of rounds was tuned for M={M} "
-                     "(assumes M is known, e.g. from quantum counting).")
-
-    if backend == "auto":
-        backend = "aer" if n_qubits <= aer_limit else "fast"
-        if backend == "fast":
-            notes.append(f"Circuit needs {n_qubits} qubits (> {aer_limit}): used the fast "
-                         "amplitude simulator (same maths as the circuit).")
-    if backend == "aer" and n_qubits > AER_MAX_QUBITS:
-        raise ValueError(f"The circuit needs {n_qubits} qubits; a laptop state-vector simulator "
-                         f"holds about {AER_MAX_QUBITS}. Use backend='fast' instead.")
+def sample_counts(problem: SearchProblem, iterations: int, shots: int,
+                  backend: Literal["aer", "emulator"], seed: int | None) -> dict[int, int]:
+    """Measure the search register `shots` times after `iterations` Grover rounds."""
     if backend == "aer":
-        counts = _run_aer(problem, k, shots, seed)
-        exact = float(simulate_emulator(problem, k)[problem.reference_solution_mask()].sum())
-    else:
-        probs = simulate_emulator(problem, k)
-        rng = np.random.default_rng(seed)
-        draw = rng.multinomial(shots, probs / probs.sum())
-        counts = {int(i): int(c) for i, c in enumerate(draw) if c}
-        exact = float(probs[problem.reference_solution_mask()].sum())
-
-    mask = problem.reference_solution_mask()
-    valid_counts = {x: c for x, c in counts.items() if mask[x]}
-    hits = sum(valid_counts.values())
-    best = max(valid_counts, key=valid_counts.get, default=None)
-    sol = problem.to_grid(best) if best is not None else None
-    return GroverResult(problem, sol is not None, sol, best,
-                        counts, shots, k, k, hits / shots, exact, backend,
-                        time.perf_counter() - t0, M, notes)
+        return _run_aer(problem, iterations, shots, seed)
+    if backend == "emulator":
+        probs = simulate_emulator(problem, iterations)
+        draw = np.random.default_rng(seed).multinomial(shots, probs / probs.sum())
+        return {int(i): int(c) for i, c in enumerate(draw) if c}
+    raise ValueError(f"unknown backend {backend!r}")

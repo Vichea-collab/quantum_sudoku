@@ -78,7 +78,7 @@ def test_board_progress_survives_switching_tabs():
     assert at.session_state.game.values[cell] == g.puzzle.solution[cell]
 
 
-def test_circuit_above_aer_cutoff_uses_fast_backend_and_hides_simulator_choice():
+def test_circuit_above_aer_cutoff_uses_emulator_and_hides_simulator_choice():
     at = fresh()
     open_tab(at, "Compare")
     assert any(r.label == "Grover simulator" for r in at.radio)      # offered on Easy
@@ -86,7 +86,7 @@ def test_circuit_above_aer_cutoff_uses_fast_backend_and_hides_simulator_choice()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert not any(r.label == "Grover simulator" for r in at.radio)
-    assert "NumPy (exact)" in page_text(at)
+    assert "Oracle emulator" in page_text(at)
 
 
 def test_settings_change_reruns_comparison():

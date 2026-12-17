@@ -12,7 +12,7 @@ from ..quantum_circuit.grover import (
     optimal_iterations,
     success_curve,
 )
-from ..simulation.grover import GroverResult
+from ..quantum_algorithms.search import GroverResult
 
 NAVY, BLUE, ORANGE, MAGENTA, RED, GREY = "#1B2142", "#3E5BDB", "#D9822B", "#9B1B4E", "#F0605D", "#C9CDD6"
 

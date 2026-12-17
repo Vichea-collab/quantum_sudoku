@@ -93,7 +93,7 @@ def bench_table(rows: list[dict]) -> str:
     for lv in levels:
         rs = [r for r in rows if r["level"] == lv]
         tries = np.mean([r["classical_tries"] for r in rs])
-        q = rs[0]["grover_queries"]
+        q = np.mean([r["grover_queries"] for r in rs])
         brute = np.mean([r["brute_force_avg"] for r in rs])
         ok = all(r["grover_correct"] and r["classical_correct"] for r in rs)
         succ = np.mean([r["grover_success"] for r in rs])
@@ -103,11 +103,11 @@ def bench_table(rows: list[dict]) -> str:
         body.append(
             f'<tr><th>{esc(lv)}</th><td>{rs[0]["fillings"]:,}</td>'
             f'<td><div class="lbw">{bar(tries, QUBIT)}<span>{tries:.1f}</span></div></td>'
-            f'<td><div class="lbw">{bar(q, AMBER)}<span>{q}</span></div></td>'
+            f'<td><div class="lbw">{bar(q, AMBER)}<span>{q:.1f}</span></div></td>'
             f'<td><div class="lbw">{bar(brute, "#AEB5CB")}<span>{brute:,.0f}</span></div></td>'
             f'<td>{100 * succ:.1f}%</td><td>{"All correct" if ok else "Mismatch"}</td></tr>')
     return ('<div class="bench-scroll" role="region" aria-label="Benchmark results" tabindex="0">'
             '<table class="bench"><thead><tr><th>Level</th><th>Fillings</th><th>Backtracking tries</th>'
-            '<th>Grover queries</th><th>Blind guessing (avg)</th><th>Grover success</th><th>Answers</th>'
+            '<th>Grover queries (avg)</th><th>Blind guessing (avg)</th><th>Grover success</th><th>Answers</th>'
             f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
             '<p class="muted small">Log scale within each level.</p>')

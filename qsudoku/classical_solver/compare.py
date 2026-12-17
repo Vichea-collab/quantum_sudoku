@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..simulation.grover import GroverResult, run_grover
+from ..quantum_algorithms.search import GroverResult, run_grover
 from . import puzzle as pz
 from .solver import ClassicalResult, solve
 
@@ -27,7 +27,7 @@ class Comparison:
             {"metric": "Solved", "Classical": c.solved, "Grover": g.solved},
             {"metric": "Success rate", "Classical": float(c.solved), "Grover": g.success_probability},
             {"metric": "Search effort", "Classical": f"{c.tries} tries",
-             "Grover": f"{g.oracle_queries} oracle queries"},
+             "Grover": f"{g.oracle_queries} oracle queries over {len(g.attempts)} runs"},
             {"metric": "Search space", "Classical": "branches checked against Sudoku rules",
              "Grover": f"{g.problem.space:,} fillings"},
             {"metric": "Time (s)", "Classical": round(c.elapsed, 5), "Grover": round(g.elapsed, 3)},
@@ -42,7 +42,7 @@ def compare(grid: pz.Grid, *, classical_pruning: bool = False, grover_prune: boo
 
 
 def benchmark(levels=("Easy", "Medium", "Hard"), n_puzzles: int = 5, seed: int = 0,
-              shots: int = 1024, backend: str = "fast") -> list[dict]:
+              shots: int = 1024, backend: str = "emulator") -> list[dict]:
     """Random puzzles per level -> one row per puzzle."""
     rows = []
     for level in levels:
@@ -56,8 +56,8 @@ def benchmark(levels=("Easy", "Medium", "Hard"), n_puzzles: int = 5, seed: int =
                 "classical_tries": cmp.classical.tries,
                 "grover_queries": cmp.grover.oracle_queries,
                 "brute_force_avg": cmp.brute_force_expected,
-                "grover_success": cmp.grover.success_probability,
-                "grover_exact": cmp.grover.exact_probability,
+                "grover_runs": len(cmp.grover.attempts),
+                "grover_success": float(cmp.grover.solved),      # found within the query budget
                 "grover_correct": cmp.grover.solved and cmp.grover.solution == q.solution,
                 "classical_correct": cmp.classical.solution == q.solution,
             })

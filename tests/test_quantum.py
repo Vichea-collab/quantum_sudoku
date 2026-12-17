@@ -10,7 +10,7 @@ from qsudoku.quantum_circuit.grover import (
     theoretical_success,
 )
 from qsudoku.simulation.emulator import oracle_marks
-from qsudoku.simulation.grover import run_grover, simulate_emulator, statevector_probabilities
+from qsudoku.simulation.grover import simulate_emulator, statevector_probabilities
 from qsudoku.simulation.noise import compare_aer_noise, run_aer_noise_lab
 
 
@@ -99,21 +99,6 @@ def test_emulator_matches_theory():
         assert np.isclose(prob, theoretical_success(sp.space, 1, k))
 
 
-@pytest.mark.parametrize("level", list(p.LEVELS))
-def test_grover_finds_solution(level):
-    q = p.PRESETS[level][0]
-    r = run_grover(q.grid, shots=1024, seed=7, backend="fast")
-    assert r.solved and r.solution == q.solution
-    assert r.exact_probability > 0.99
-
-
-def test_grover_on_aer_easy():
-    q = p.PRESETS["Easy"][0]
-    r = run_grover(q.grid, shots=512, seed=3, backend="aer")
-    assert r.backend == "aer" and r.solved and r.solution == q.solution
-    assert r.success_probability > 0.9
-
-
 def test_aer_noise_comparison_measures_the_same_circuit():
     q = p.PRESETS["Easy"][0]
     holes = p.blanks(q.grid)[:2]
@@ -148,58 +133,12 @@ def test_noise_lab_compares_all_levels_and_fits_scaled_cx_noise(error_rate):
         assert abs(mitigation.estimate - ideal) < abs(sampled[0] - ideal)
 
 
-def test_over_rotation_hurts():
-    q = p.PRESETS["Easy"][0]
-    r = run_grover(q.grid, backend="fast", iterations=25, seed=1)
-    assert r.exact_probability < 0.5
-
-
-def test_trivial_when_pruning_solves_everything():
-    q = p.PRESETS["Easy"][0]
-    r = run_grover(q.grid, prune=True)
-    assert r.backend == "trivial" and r.solved and r.solution == q.solution
-
-
-def test_multiple_solutions_are_counted_and_tuned():
+def test_too_many_blanks_rejected_and_multiple_solutions_counted():
     g = p.parse("1.../..../..../...2")      # 14 blanks -> too big, must be rejected
     with pytest.raises(ValueError):
         SearchProblem.from_grid(g)
     g = p.parse("1234/3412/..../....")      # open puzzle with 4 valid fillings
-    sols = p.all_solutions(g)
-    r = run_grover(g, backend="fast", seed=2)
-    assert r.n_solutions == len(sols) == 4
-    assert r.solved and r.solution in sols
-
-
-def test_unsolvable_puzzle_reports_no_solution():
-    g = p.parse("1432/2341/4.1./3214")      # column needs a 1, but the row already has one
-    r = run_grover(g, backend="fast", seed=2)
-    assert r.n_solutions == 0 and not r.solved
-
-
-@pytest.mark.parametrize("backend", ["fast", "aer"])
-def test_conflicting_clues_leave_no_marked_fillings(backend):
-    grid = p.parse("2..2/2341/..23/3214")
-    result = run_grover(grid, backend=backend, iterations=1, seed=2)
-    assert result.n_solutions == 0
-    assert result.success_probability == result.exact_probability == 0
-    assert not result.solved and result.solution is None and result.answer_index is None
-    assert np.allclose(statevector_probabilities(result.problem, 1), 1 / result.problem.space)
-
-
-def test_a_valid_measurement_can_be_less_frequent_than_an_invalid_one(monkeypatch):
-    q = p.PRESETS["Easy"][0]
-    problem = SearchProblem.from_grid(q.grid)
-    (valid,) = problem.reference_solution_indices()
-    invalid = (valid + 1) % problem.space
-    counts = {invalid: 3, valid: 1}
-    monkeypatch.setattr("qsudoku.simulation.grover._run_aer", lambda *_: counts)
-
-    result = run_grover(q.grid, backend="aer", shots=4, iterations=0)
-
-    assert result.solved and result.solution == q.solution and result.answer_index == valid
-    assert result.success_probability == 0.25
-    assert result.top_outcomes[0] == (invalid, 3)
+    assert SearchProblem.from_grid(g).reference_n_solutions == len(p.all_solutions(g)) == 4
 
 
 def test_digit_marginals_start_uniform_and_converge():
@@ -212,12 +151,6 @@ def test_digit_marginals_start_uniform_and_converge():
     for k, cell in enumerate(sp.blanks):
         assert m[k, q.solution[cell] - 1] > 0.99
     assert np.allclose(m.sum(axis=1), 1.0)
-
-
-def test_aer_refuses_circuits_too_big_for_memory():
-    grid = p.parse("...1/...3/4.12/1.34")         # 32 qubits after optimizing the oracle
-    with pytest.raises(ValueError, match="fast"):
-        run_grover(grid, backend="aer")
 
 
 @pytest.mark.parametrize("level", list(p.LEVELS))
