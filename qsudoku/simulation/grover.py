@@ -11,11 +11,7 @@ from qiskit import QuantumCircuit, transpile
 
 from ..classical_solver.runtime import run_big_stack
 from .emulator import oracle_marks
-from ..quantum_circuit.grover import (
-    SearchProblem,
-    build_grover_circuit,
-    theoretical_success,
-)
+from ..quantum_circuit.grover import SearchProblem, build_grover_circuit
 
 AER_QUBIT_LIMIT = 18       # automatic cutoff for dense gate-level simulation
 AER_MAX_QUBITS = 30         # 2^30 amplitudes = 16 GB: beyond this Aer cannot hold the state
@@ -56,14 +52,6 @@ def simulate_emulator(problem: SearchProblem, iterations: int) -> np.ndarray:
     return amp ** 2
 
 
-def digit_marginals(problem: SearchProblem, iterations: int) -> np.ndarray:
-    """P(blank i holds digit d) after `iterations` rounds, shape (n_blanks, 4). Exact."""
-    probs = simulate_emulator(problem, iterations)
-    xs = np.arange(problem.space, dtype=np.int64)
-    return np.array([np.bincount((xs >> (2 * i)) & 3, weights=probs, minlength=4)
-                     for i in range(problem.n_blanks)])
-
-
 def digit_counts(problem: SearchProblem) -> tuple[np.ndarray, np.ndarray]:
     """For each blank and digit: how many valid fillings / invalid fillings put that digit there.
 
@@ -82,20 +70,6 @@ def digit_counts(problem: SearchProblem) -> tuple[np.ndarray, np.ndarray]:
     return sol, allc - sol
 
 
-def closed_form_marginals(problem: SearchProblem, iterations: int) -> np.ndarray:
-    """Same result as digit_marginals, from the two-amplitude formula (no simulation)."""
-    N = problem.space
-    M = int(oracle_marks(problem).sum())          # the simulator's count, never the search's
-    sol, non = digit_counts(problem)
-    if M == 0:
-        return non / max(N, 1)
-    p_sol = theoretical_success(N, M, iterations)
-    out = p_sol * sol / M
-    if N > M:
-        out = out + (1 - p_sol) * non / (N - M)
-    return out
-
-
 def statevector_probabilities(problem: SearchProblem, iterations: int) -> np.ndarray:
     """Exact probabilities over the search register from the real circuit (Qiskit)."""
     from qiskit.quantum_info import Statevector
@@ -104,7 +78,7 @@ def statevector_probabilities(problem: SearchProblem, iterations: int) -> np.nda
     return np.asarray(probs)
 
 
-def _aer_counts(simulator, circuit: QuantumCircuit, shots: int, seed: int | None) -> dict[int, int]:
+def aer_counts(simulator, circuit: QuantumCircuit, shots: int, seed: int | None) -> dict[int, int]:
     result = simulator.run(circuit, shots=shots, seed_simulator=seed).result()
     return {int(bits, 2): count for bits, count in result.get_counts().items()}
 
@@ -123,7 +97,7 @@ def _compiled_circuit(problem: SearchProblem, iterations: int) -> QuantumCircuit
 
 
 def _run_aer_inner(problem: SearchProblem, iterations: int, shots: int, seed: int | None) -> dict[int, int]:
-    return _aer_counts(_aer_simulator(), _compiled_circuit(problem, iterations), shots, seed)
+    return aer_counts(_aer_simulator(), _compiled_circuit(problem, iterations), shots, seed)
 
 
 def _run_aer(problem: SearchProblem, iterations: int, shots: int, seed: int | None) -> dict[int, int]:

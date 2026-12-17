@@ -17,14 +17,11 @@ class Comparison:
     @property
     def brute_force_expected(self) -> float:
         """Average guesses for blind search without replacement."""
-        sp = self.grover.problem
-        m = sp.reference_n_solutions             # reference baseline: uses the brute-force count
-        return (sp.space + 1) / (m + 1) if m else float(sp.space)
+        return self.grover.problem.reference_blind_guesses
 
     def rows(self) -> list[dict]:
         c, g = self.classical, self.grover
         return [
-            {"metric": "Solved", "Classical": c.solved, "Grover": g.solved},
             {"metric": "Solved within budget", "Classical": c.solved, "Grover": g.solved},
             {"metric": "Runs until a valid measurement", "Classical": "1 (deterministic)",
              "Grover": len(g.attempts)},

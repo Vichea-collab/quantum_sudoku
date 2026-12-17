@@ -137,7 +137,7 @@ def plot_effort(rows: list[dict]):
     fig, ax = plt.subplots(figsize=(7, 3.4))
     ax.bar(x - w, [mean("classical_tries", l) for l in levels], w, color=BLUE, label="Classical backtracking (tries)")
     ax.bar(x, [mean("grover_queries", l) for l in levels], w, color=ORANGE, label="Grover (oracle queries)")
-    ax.bar(x + w, [mean("brute_force_avg", l) for l in levels], w, color=GREY, label="Unstructured brute force (avg)")
+    ax.bar(x + w, [mean("brute_force_avg", l) for l in levels], w, color=GREY, label="Blind guessing (avg)")
     ax.set_yscale("log"); ax.set_xticks(x, levels)
     ax.set_ylabel("Steps (log scale)"); ax.set_title("Search effort by level")
     ax.legend(frameon=False, fontsize=8)

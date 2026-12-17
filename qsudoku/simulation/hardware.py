@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from ..classical_solver.runtime import run_big_stack
 from ..quantum_circuit.grover import SearchProblem, build_grover_circuit
-from .grover import _aer_counts
+from .grover import aer_counts
 
 TWO_QUBIT_GATES = ("ecr", "cz", "cx")
 
@@ -27,7 +27,7 @@ class DeviceRun:
 
     def success(self, problem: SearchProblem, counts: dict[int, int]) -> float:
         """Share of shots whose measured filling passes the Sudoku rules."""
-        return sum(c for x, c in counts.items() if problem.is_valid_outcome(x)) / self.shots
+        return problem.valid_share(counts)
 
 
 @dataclass(frozen=True)
@@ -55,8 +55,8 @@ def _device_experiment(problem: SearchProblem, backend, rounds: tuple[int, ...],
         compiled = manager.run(build_grover_circuit(problem, k, measure=True))
         ops = compiled.count_ops()
         runs.append(DeviceRun(k, sum(ops.get(g, 0) for g in TWO_QUBIT_GATES), compiled.depth(), shots,
-                              _aer_counts(ideal_sim, compiled, shots, seed),
-                              _aer_counts(noisy_sim, compiled, shots, seed)))
+                              aer_counts(ideal_sim, compiled, shots, seed),
+                              aer_counts(noisy_sim, compiled, shots, seed)))
     return DeviceExperiment(backend.name, tuple(runs))
 
 

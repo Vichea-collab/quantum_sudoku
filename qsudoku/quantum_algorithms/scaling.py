@@ -31,7 +31,6 @@ class ScalingRow:
     blanks: int
     space: int
     grover_mean: float
-    grover_std: float
     blind_mean: float                 # reference baseline: uses the brute-force solution count
     backtracking_mean: float
 
@@ -50,17 +49,15 @@ def query_scaling(blank_counts=range(2, 9), *, puzzles: int = 3, trials: int = 2
     """Mean cost per puzzle size, over `puzzles` unique-solution puzzles of each size."""
     rows = []
     for b in blank_counts:
-        grover, spread, blind, tries = [], [], [], []
+        grover, blind, tries = [], [], []
         for k in range(puzzles):
             grid = pz.generate(b, seed=seed + 100 * b + k).grid
             stats = grover_trials(grid, trials=trials, seed=seed + k * trials)
             grover.append(stats.mean_queries)
-            spread.append(stats.std_queries)
-            sp = SearchProblem.from_grid(grid)
-            blind.append((sp.space + 1) / (sp.reference_n_solutions + 1))
+            blind.append(SearchProblem.from_grid(grid).reference_blind_guesses)
             tries.append(solve(grid).tries)
-        rows.append(ScalingRow(b, 4 ** b, float(np.mean(grover)), float(np.mean(spread)),
-                               float(np.mean(blind)), float(np.mean(tries))))
+        rows.append(ScalingRow(b, 4 ** b, float(np.mean(grover)), float(np.mean(blind)),
+                               float(np.mean(tries))))
     return rows
 
 

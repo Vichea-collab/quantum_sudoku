@@ -35,7 +35,6 @@ class GroverResult:
     problem: SearchProblem
     solved: bool
     solution: Grid | None
-    answer_index: int | None
     counts: dict[int, int]
     shots: int
     iterations: int                     # rounds in the last circuit that ran
@@ -112,7 +111,7 @@ def run_grover(grid: Grid, *, prune: bool = False, backend: str = "auto", seed: 
             notes.append("Classical pruning already decided every cell: no quantum search needed.")
         else:
             notes.append("The puzzle is already complete: no quantum search needed.")
-        return GroverResult(problem, ok, problem.grid if ok else None, 0 if ok else None, {0: shots}, shots,
+        return GroverResult(problem, ok, problem.grid if ok else None, {0: shots}, shots,
                             0, 0, 1.0 if ok else 0.0, 1.0 if ok else 0.0, "trivial",
                             time.perf_counter() - t0, "trivial", (), notes)
 
@@ -129,7 +128,7 @@ def run_grover(grid: Grid, *, prune: bool = False, backend: str = "auto", seed: 
                          "The board probably has no solution.")
         n_runs = max(len(attempts), 1)
         return GroverResult(problem, hit is not None, problem.to_grid(hit.outcome) if hit else None,
-                            hit.outcome if hit else None, counts, len(attempts),
+                            counts, len(attempts),
                             attempts[-1].rounds if attempts else 0, queries,
                             sum(a.valid for a in attempts) / n_runs, None, backend,
                             time.perf_counter() - t0, "bbht", tuple(attempts), notes)
@@ -138,6 +137,6 @@ def run_grover(grid: Grid, *, prune: bool = False, backend: str = "auto", seed: 
     valid_counts = {x: c for x, c in counts.items() if problem.is_valid_outcome(x)}
     best = max(valid_counts, key=valid_counts.get, default=None)
     exact = float(simulate_emulator(problem, iterations)[oracle_marks(problem)].sum())
-    return GroverResult(problem, best is not None, problem.to_grid(best) if best is not None else None, best,
-                        counts, shots, iterations, iterations, sum(valid_counts.values()) / shots, exact,
+    return GroverResult(problem, best is not None, problem.to_grid(best) if best is not None else None,
+                        counts, shots, iterations, iterations, problem.valid_share(counts), exact,
                         backend, time.perf_counter() - t0, "fixed", (), notes)

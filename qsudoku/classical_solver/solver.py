@@ -24,9 +24,7 @@ class ClassicalResult:
     backtracks: int                # times a placement was undone
     elapsed: float                 # seconds
     pruned_cells: int = 0          # cells filled by propagation before searching
-    mode: str = "plain"
     trace: list[Step] = field(default_factory=list)
-    success_probability: float = 1.0   # deterministic solver
 
 
 # ------------------------------------------------------------ propagation ----
@@ -140,6 +138,5 @@ def solve(grid: Grid, pruning: bool = False, record_trace: bool = False) -> Clas
     ok = is_consistent(start) and rec()
     return ClassicalResult(
         solved=ok, solution=tuple(g) if ok else None, tries=tries, backtracks=backtracks,
-        elapsed=time.perf_counter() - t0, pruned_cells=pruned,
-        mode="pruned" if pruning else "plain", trace=trace,
+        elapsed=time.perf_counter() - t0, pruned_cells=pruned, trace=trace,
     )

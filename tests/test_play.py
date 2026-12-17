@@ -72,7 +72,7 @@ def test_erase_undo_autonotes_hint():
 def test_quantum_hint_uses_solver_result():
     g, ui = setup()
     sol = g.puzzle.solution
-    fake = lambda grid: SimpleNamespace(solved=True, solution=sol, attempts=(None,) * 3, oracle_queries=17,
+    fake = lambda _grid: SimpleNamespace(solved=True, solution=sol, attempts=(None,) * 3, oracle_queries=17,
                                         problem=SimpleNamespace(space=256, n_blanks=4))
     act(g, ui, 1, type="qhint", sel=None)            # no solver given: nothing happens
     assert g.hints_used == 0
@@ -124,19 +124,18 @@ def test_incorrect_entries_stay_visible_until_corrected():
     assert g.values[i] == g.puzzle.solution[i] and g.values[j] == other_wrong
 
 
-def test_lens_props_follow_the_current_board():
-    from qsudoku.ui.play import lens_props
+def test_grover_lens_follows_the_current_board():
     g, ui = setup()
-    lens = lens_props(g)
+    lens = board_props(g, ui)["lens"]
     assert lens["N"] == 256 and lens["M"] == 1 and lens["kOpt"] == 12 and len(lens["blanks"]) == 4
     i = blank(g)
     g.place(i, g.puzzle.solution[i])
-    lens = lens_props(g)
+    lens = board_props(g, ui)["lens"]
     assert lens["N"] == 64 and i not in lens["blanks"]
     for c in lens["blanks"]:
         g.place(c, g.puzzle.solution[c])
     props = board_props(g, ui)
-    assert lens_props(g) is None and props["lens"] is None
+    assert props["lens"] is None
     assert props["puzzleLens"]["N"] == 256 and len(props["puzzleLens"]["blanks"]) == 4
     assert props["score"] == g.score
 

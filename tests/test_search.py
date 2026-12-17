@@ -97,7 +97,7 @@ def test_conflicting_clues_leave_no_marked_fillings(backend):
     grid = p.parse("2..2/2341/..23/3214")
     result = run_grover(grid, backend=backend, iterations=1, seed=2)
     assert result.success_probability == result.exact_probability == 0
-    assert not result.solved and result.solution is None and result.answer_index is None
+    assert not result.solved and result.solution is None
     assert np.allclose(statevector_probabilities(result.problem, 1), 1 / result.problem.space)
 
 
@@ -111,7 +111,7 @@ def test_a_valid_measurement_can_be_less_frequent_than_an_invalid_one(monkeypatc
 
     result = run_grover(q.grid, backend="aer", shots=4, iterations=0)
 
-    assert result.solved and result.solution == q.solution and result.answer_index == valid
+    assert result.solved and result.solution == q.solution
     assert result.success_probability == 0.25
     assert result.top_outcomes[0] == (invalid, 3)
 

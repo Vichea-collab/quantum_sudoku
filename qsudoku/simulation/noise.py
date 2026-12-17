@@ -8,7 +8,7 @@ from qiskit import QuantumCircuit, transpile
 from ..classical_solver.puzzle import Puzzle, blanks
 from ..classical_solver.runtime import run_big_stack
 from ..quantum_circuit.grover import SearchProblem, build_grover_circuit, optimal_iterations
-from .grover import AER_QUBIT_LIMIT, _aer_counts
+from .grover import AER_QUBIT_LIMIT, aer_counts
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,7 @@ class NoiseComparison:
     depth: int
 
     def success_rate(self, counts: dict[int, int]) -> float:
-        return sum(count for x, count in counts.items() if self.problem.is_valid_outcome(x)) / self.shots
+        return self.problem.valid_share(counts)
 
 
 @dataclass(frozen=True)
@@ -66,8 +66,8 @@ def _compare_aer_noise(problem: SearchProblem, error_rate: float, shots: int, se
     results = []
     for level in levels:
         compiled = transpile(circuit, basis_gates=["u", "cx"], optimization_level=level, seed_transpiler=seed)
-        ideal = _aer_counts(ideal_simulator, compiled, shots, seed)
-        noisy = _aer_counts(noisy_simulator, compiled, shots, seed) if noisy_simulator else ideal.copy()
+        ideal = aer_counts(ideal_simulator, compiled, shots, seed)
+        noisy = aer_counts(noisy_simulator, compiled, shots, seed) if noisy_simulator else ideal.copy()
         comparison = NoiseComparison(problem, shots, iterations, compiled.count_ops().get("cx", 0),
                                      ideal, noisy, level, compiled.depth())
         results.append((comparison, compiled))
@@ -108,7 +108,7 @@ def _run_aer_noise_lab(
             folded.compose(unitary, inplace=True)
             folded.compose(inverse, inplace=True)
         folded.compose(compiled, inplace=True)
-        counts = _aer_counts(simulator, folded, shots, seed)
+        counts = aer_counts(simulator, folded, shots, seed)
         samples.append(NoiseSample(scale, folded.count_ops().get("cx", 0), baseline.success_rate(counts)))
 
     factory = LinearFactory(scale_factors=[sample.scale for sample in samples])

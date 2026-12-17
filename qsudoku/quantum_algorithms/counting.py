@@ -15,7 +15,7 @@ from qiskit.circuit.library import QFTGate
 
 from ..classical_solver.runtime import run_big_stack
 from ..quantum_circuit.grover import SearchProblem, build_diffuser, build_oracle, optimal_iterations
-from ..simulation.grover import AER_QUBIT_LIMIT, _aer_counts
+from ..simulation.grover import AER_QUBIT_LIMIT, aer_counts
 
 
 @dataclass(frozen=True)
@@ -67,7 +67,7 @@ def _run(problem: SearchProblem, t: int, shots: int, seed: int | None) -> dict[i
     from qiskit_aer import AerSimulator
     simulator = AerSimulator()
     compiled = transpile(counting_circuit(problem, t), simulator, optimization_level=1)
-    return _aer_counts(simulator, compiled, shots, seed)
+    return aer_counts(simulator, compiled, shots, seed)
 
 
 def quantum_count(problem: SearchProblem, *, t: int = 6, shots: int = 1024,

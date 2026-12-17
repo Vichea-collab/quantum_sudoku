@@ -7,7 +7,8 @@ thread with a big stack avoids that. Outside Streamlit it is harmless.
 from __future__ import annotations
 
 import threading
-from typing import Callable, TypeVar
+from collections.abc import Callable
+from typing import TypeVar
 
 T = TypeVar("T")
 STACK_BYTES = 256 * 1024 * 1024

@@ -141,8 +141,29 @@ def test_too_many_blanks_rejected_and_multiple_solutions_counted():
     assert SearchProblem.from_grid(g).reference_n_solutions == len(p.all_solutions(g)) == 4
 
 
+def digit_marginals(problem, iterations):
+    """P(blank i holds digit d) after `iterations` rounds, from the exact emulator state."""
+    from qsudoku.simulation.grover import simulate_emulator
+    probs = simulate_emulator(problem, iterations)
+    xs = np.arange(problem.space, dtype=np.int64)
+    return np.array([np.bincount((xs >> (2 * i)) & 3, weights=probs, minlength=4)
+                     for i in range(problem.n_blanks)])
+
+
+def closed_form_marginals(problem, iterations):
+    """The two-amplitude formula Grover's view uses in the browser (grover.jsx)."""
+    from qsudoku.quantum_circuit.grover import theoretical_success
+    from qsudoku.simulation.emulator import oracle_marks
+    from qsudoku.simulation.grover import digit_counts
+    n, m = problem.space, int(oracle_marks(problem).sum())
+    sol, non = digit_counts(problem)
+    if m == 0:
+        return non / n
+    p_sol = theoretical_success(n, m, iterations)
+    return p_sol * sol / m + ((1 - p_sol) * non / (n - m) if n > m else 0)
+
+
 def test_digit_marginals_start_uniform_and_converge():
-    from qsudoku.simulation.grover import digit_marginals
     q = p.PRESETS["Easy"][0]
     sp = SearchProblem.from_grid(q.grid)
     m0 = digit_marginals(sp, 0)
@@ -155,14 +176,12 @@ def test_digit_marginals_start_uniform_and_converge():
 
 @pytest.mark.parametrize("level", list(p.LEVELS))
 def test_closed_form_marginals_match_simulation(level):
-    from qsudoku.simulation.grover import closed_form_marginals, digit_marginals
     sp = SearchProblem.from_grid(p.PRESETS[level][1].grid)
     for k in (0, 1, 5, optimal_iterations(sp.space), 2 * optimal_iterations(sp.space)):
         assert np.allclose(closed_form_marginals(sp, k), digit_marginals(sp, k), atol=1e-9)
 
 
 def test_closed_form_handles_several_solutions():
-    from qsudoku.simulation.grover import closed_form_marginals, digit_marginals
     sp = SearchProblem.from_grid(p.parse("1234/3412/..../...."))     # 8 blanks, 4 solutions
     assert sp.reference_n_solutions == 4
     for k in (0, 1, 2):

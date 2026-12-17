@@ -13,7 +13,7 @@ from qiskit.circuit import Qubit
 from ..classical_solver.puzzle import DIGITS, PEERS, Grid, blanks, is_consistent, is_solved
 from ..classical_solver.solver import propagate
 
-MAX_BLANKS = 10  # 4^10 = ~1M fillings: the most the NumPy simulator will search
+MAX_BLANKS = 10  # 4^10 = ~1M fillings: the most the oracle emulator will search
 
 
 # ------------------------------------------------------------- the problem ----
@@ -27,7 +27,7 @@ class SearchProblem:
     prefilled: int = 0                           # cells fixed by classical pruning
 
     @classmethod
-    def from_grid(cls, grid: Grid, prune: bool = False) -> "SearchProblem":
+    def from_grid(cls, grid: Grid, prune: bool = False) -> SearchProblem:
         prefilled = 0
         if prune:
             g2, moves = propagate(grid)
@@ -83,7 +83,7 @@ class SearchProblem:
     def space(self) -> int:
         return 4 ** self.n_blanks
 
-    # -- brute-force view of the same rules (reference only: tests and labelled baselines)
+    # -- reading a measured outcome
     def values(self, x: int) -> tuple[int, ...]:
         return tuple(((x >> (2 * i)) & 3) + 1 for i in range(self.n_blanks))
 
@@ -97,6 +97,12 @@ class SearchProblem:
         """Check one measured filling against the Sudoku rules (an NP-style verifier)."""
         return is_solved(self.to_grid(x))
 
+    def valid_share(self, counts: dict[int, int]) -> float:
+        """Share of measured shots whose filling passes the Sudoku rules."""
+        shots = sum(counts.values())
+        return sum(c for x, c in counts.items() if self.is_valid_outcome(x)) / shots if shots else 0.0
+
+    # -- brute-force ground truth (tests and labelled baselines only; the search never uses it)
     @lru_cache(maxsize=128)
     def reference_solution_mask(self) -> np.ndarray:
         """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
@@ -121,6 +127,12 @@ class SearchProblem:
         """Brute-force ground truth for tests and labelled baselines. The search never calls this."""
         return [int(x) for x in np.flatnonzero(self.reference_solution_mask())]
 
+    @property
+    def reference_blind_guesses(self) -> float:
+        """Average guesses for blind search without replacement (uses the brute-force count)."""
+        m = self.reference_n_solutions
+        return (self.space + 1) / (m + 1) if m else float(self.space)
+
     def __hash__(self) -> int:           # frozen dataclass with ndarray cache -> keep hashable
         return hash((self.grid, self.blanks, self.pairs, self.forbidden))
 
@@ -142,9 +154,7 @@ def theoretical_success(space: int, n_solutions: int, k: int) -> float:
 
 
 def success_curve(space: int, n_solutions: int, k_max: int) -> np.ndarray:
-    ks = np.arange(k_max + 1)
-    theta = math.asin(math.sqrt(n_solutions / space))
-    return np.sin((2 * ks + 1) * theta) ** 2
+    return np.array([theoretical_success(space, n_solutions, k) for k in range(k_max + 1)])
 
 
 # ---------------------------------------------------------------- circuits ----

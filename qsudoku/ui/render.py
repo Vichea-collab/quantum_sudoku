@@ -92,6 +92,11 @@ def section_head(title: str) -> str:
     return f'<div class="sec"><h2>{esc(title)}</h2></div>'
 
 
+def _log_bar(value: float, top: float, colour: str) -> str:
+    return (f'<span class="lb" style="width:{100 * math.log10(max(value, 1)) / top:.0f}%;'
+            f'background:{colour}"></span>')
+
+
 def bench_table(rows: list[dict]) -> str:
     levels = list(dict.fromkeys(r["level"] for r in rows))
     body = []
@@ -103,13 +108,11 @@ def bench_table(rows: list[dict]) -> str:
         ok = all(r["grover_correct"] and r["classical_correct"] for r in rs)
         succ = np.mean([r["grover_success"] for r in rs])
         top = math.log10(max(brute, 10))
-        bar = lambda v, col: (f'<span class="lb" style="width:{100 * math.log10(max(v, 1)) / top:.0f}%;'
-                              f'background:{col}"></span>')
         body.append(
             f'<tr><th>{esc(lv)}</th><td>{rs[0]["fillings"]:,}</td>'
-            f'<td><div class="lbw">{bar(tries, QUBIT)}<span>{tries:.1f}</span></div></td>'
-            f'<td><div class="lbw">{bar(q, AMBER)}<span>{q:.1f}</span></div></td>'
-            f'<td><div class="lbw">{bar(brute, "#AEB5CB")}<span>{brute:,.0f}</span></div></td>'
+            f'<td><div class="lbw">{_log_bar(tries, top, QUBIT)}<span>{tries:.1f}</span></div></td>'
+            f'<td><div class="lbw">{_log_bar(q, top, AMBER)}<span>{q:.1f}</span></div></td>'
+            f'<td><div class="lbw">{_log_bar(brute, top, "#AEB5CB")}<span>{brute:,.0f}</span></div></td>'
             f'<td>{100 * succ:.1f}%</td><td>{"All correct" if ok else "Mismatch"}</td></tr>')
     return ('<div class="bench-scroll" role="region" aria-label="Benchmark results" tabindex="0">'
             '<table class="bench"><thead><tr><th>Level</th><th>Fillings</th><th>Backtracking tries</th>'
