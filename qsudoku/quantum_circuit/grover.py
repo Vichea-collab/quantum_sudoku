@@ -10,7 +10,7 @@ import numpy as np
 from qiskit import ClassicalRegister, QuantumCircuit
 from qiskit.circuit import Qubit
 
-from ..classical_solver.puzzle import DIGITS, PEERS, Grid, blanks, is_consistent
+from ..classical_solver.puzzle import DIGITS, PEERS, Grid, blanks, is_consistent, is_solved
 from ..classical_solver.solver import propagate
 
 MAX_BLANKS = 10  # 4^10 = ~1M fillings: the most the NumPy simulator will search
@@ -92,6 +92,10 @@ class SearchProblem:
         for cell, v in zip(self.blanks, self.values(x)):
             g[cell] = v
         return tuple(g)
+
+    def is_valid_outcome(self, x: int) -> bool:
+        """Check one measured filling against the Sudoku rules (an NP-style verifier)."""
+        return is_solved(self.to_grid(x))
 
     @lru_cache(maxsize=128)
     def reference_solution_mask(self) -> np.ndarray:

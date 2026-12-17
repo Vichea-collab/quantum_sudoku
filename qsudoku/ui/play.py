@@ -142,14 +142,13 @@ def _measure(game: Game, ui: UiState, measure: MeasureFn | None, k) -> None:
         return
     res = measure(grid, k)
     problem = res.problem
-    mask = problem.reference_solution_mask()
     if problem.space <= 16:
         counts = [(x, res.counts.get(x, 0)) for x in range(problem.space)]
     else:
         counts = sorted(res.top_outcomes[:8])
     outcomes = [
         {"bits": f"{x:0{problem.n_search}b}", "digits": "".join(map(str, problem.values(x))),
-         "count": count, "ok": bool(mask[x])}
+         "count": count, "ok": problem.is_valid_outcome(x)}
         for x, count in counts
     ]
     other = res.shots - sum(count for _, count in counts)

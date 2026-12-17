@@ -268,3 +268,14 @@ def test_emulator_rejects_gates_it_cannot_evaluate(monkeypatch):
     with pytest.raises(ValueError, match="h"):
         oracle_marks(sp)
     oracle_marks.cache_clear()
+
+
+def test_valid_outcome_check_agrees_with_reference_everywhere():
+    sp = SearchProblem.from_grid(p.PRESETS["Easy"][0].grid)
+    ref = sp.reference_solution_mask()
+    assert [sp.is_valid_outcome(x) for x in range(sp.space)] == ref.tolist()
+
+
+def test_valid_outcome_is_false_for_conflicting_clues():
+    sp = SearchProblem.from_grid(p.parse("2..2/2341/..23/3214"))
+    assert not any(sp.is_valid_outcome(x) for x in range(sp.space))

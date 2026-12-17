@@ -87,14 +87,13 @@ def plot_histogram(result: GroverResult, top: int = 8, ax=None, log: bool = Fals
     """Measurement histogram. Orange = fillings that satisfy every rule."""
     sp = result.problem
     items = result.top_outcomes[:top]
-    mask = sp.reference_solution_mask()
     if ax is None:
         fig, ax = plt.subplots(figsize=(7, 3))
     else:
         fig = ax.figure
     labels = [outcome_label(sp, x) for x, _ in items]
     vals = [c / result.shots for _, c in items]
-    cols = [ORANGE if mask[x] else BLUE for x, _ in items]
+    cols = [ORANGE if sp.is_valid_outcome(x) else BLUE for x, _ in items]
     ax.bar(range(len(items)), vals, color=cols)
     ax.set_xticks(range(len(items)), labels, fontfamily="monospace")
     ax.set_ylabel("Probability"); ax.set_xlabel("Measured filling of the blanks (digits in reading order)")
