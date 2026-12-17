@@ -1,6 +1,6 @@
 # Quantum Sudoku Solver
 
-In this project we solve 4×4 Sudoku in two ways: classical backtracking and Grover's quantum search. You can play the puzzle, compare the two solvers on the same board, and look at what the quantum part really does. This includes a search that never knows the answer in advance, quantum counting, how the cost grows with puzzle size (about √N), and what noise does on a model of a real IBM quantum computer. The project has a Streamlit app with a React board, and a Jupyter notebook that explains each step. Section 17 of the notebook lists the parts that go beyond our course lessons and explains them simply.
+In this project we solve 4×4 Sudoku in two ways: classical backtracking and Grover's quantum search. You can play the puzzle, compare the two solvers on the same board, and look at what the quantum part really does. This includes a search that never knows the answer in advance, quantum counting, how the cost grows with puzzle size (about √N), and what noise does on a model of a real IBM quantum computer. The project has a Streamlit app with a React board, and a Jupyter notebook that explains each step.
 
 Group 7 · Quantum Computing
 
