@@ -16,7 +16,7 @@ python3.12 -m venv .venv
 
 Open the local URL that Streamlit prints. On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\Scripts\python.exe` for the Python commands.
 
-Open [the demo mode](http://localhost:8501/?demo=1) to use the Easy 1, Medium 1, and Hard 1 presets from the report. Run the solver benchmark in Experiments to reproduce the 30-puzzle result. For the reported noise results, select Easy, then run the Aer noise experiment at 0.5% CX error and the Device noise experiment.
+Every level deals a fresh random puzzle, and **New game** never repeats the board on screen. This includes [demo mode](http://localhost:8501/?demo=1), which now only fixes Grover's random seed so hint runs repeat. The Experiments benchmark draws new random puzzles on every run and prints its seed. The report's numbers come from fixed inputs in code, which the notebook reproduces: the benchmark is `benchmark(n_puzzles=10, seed=100)`, and the noise results use the Easy 1 preset (`PRESETS["Easy"][0]`).
 
 ### Notebook and tests
 
@@ -67,7 +67,7 @@ The **Device noise** experiment transpiles the circuit for `FakeBrisbane` (from 
 
 ## Example results
 
-- In demo mode, both solvers solve **all 30 benchmark puzzles**. Backtracking averages **11.3**, **17.3**, and **22.8** digit tries for Easy, Medium, and Hard. BBHT Grover averages **17.9**, **98.4**, and **339.1** oracle queries. Blind guessing averages **128.5**, **2,048.5**, and **32,768.5** guesses.
+- With `benchmark(n_puzzles=10, seed=100)`, both solvers solve **all 30 benchmark puzzles**. Backtracking averages **11.3**, **17.3**, and **22.8** digit tries for Easy, Medium, and Hard. BBHT Grover averages **17.9**, **98.4**, and **339.1** oracle queries. Blind guessing averages **128.5**, **2,048.5**, and **32,768.5** guesses.
 - Grover is probabilistic. Over 20 runs on Hard 1, BBHT used **419 ± 182** oracle queries (179–848). The same 12 backtracking tries happen on Easy 1 every time.
 - Across 2–8 blanks, fitted cost exponents are **0.62** for Grover (theory 0.5), **0.99** for blind guessing, and **0.20** for backtracking. Grover’s quadratic speedup is over unstructured search; backtracking uses Sudoku’s structure.
 - Quantum counting with 6 counting qubits estimates **1**, **2**, and **0** solutions for Easy 1, a two-solution board, and a board with conflicting clues.

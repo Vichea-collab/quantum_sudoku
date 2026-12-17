@@ -194,3 +194,26 @@ def test_solver_bars_show_a_custom_value_label():
     from qsudoku.ui.render import solver_bars
     html = solver_bars([("Grover", 1 / 30, "#f80", "1 of 30 runs")])
     assert "1 of 30 runs" in html and "3.3%" in html
+
+
+def test_demo_mode_still_deals_random_puzzles(monkeypatch):
+    generated = new_puzzle("Easy", seed=17)
+    monkeypatch.setattr("qsudoku.classical_solver.puzzle.new_puzzle",
+                        lambda level, seed=None: generated if seed is None else new_puzzle(level, seed=seed))
+    at = AppTest.from_file(APP, default_timeout=180)
+    at.query_params["demo"] = "1"
+    at.run()
+    assert not at.exception
+    assert at.session_state.game.puzzle == generated
+    assert at.session_state.game.puzzle.grid != PRESETS["Easy"][0].grid
+
+
+def test_benchmark_draws_new_random_puzzles_each_run():
+    at = fresh()
+    open_tab(at, "Experiments")
+    run = lambda: next(b for b in at.button if b.label == "Run benchmark").click().run()
+    run()
+    first = at.session_state.benchmark_seed
+    run()
+    assert at.session_state.benchmark_seed != first
+    assert "random puzzles per difficulty level" in " ".join(c.value for c in at.caption)

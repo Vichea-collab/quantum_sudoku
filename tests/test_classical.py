@@ -49,3 +49,18 @@ def test_propagate_explains_moves_and_detects_contradiction():
 def test_trace_recording_counts_tries():
     r = solve(p.PRESETS["Medium"][0].grid, record_trace=True)
     assert sum(1 for s in r.trace if s.kind == "try") == r.tries
+
+
+def test_pick_puzzle_is_random_at_every_level_and_never_repeats_the_current_board():
+    from qsudoku.classical_solver.puzzle import LEVELS, count_solutions, pick_puzzle
+    for level, n_blanks in LEVELS.items():
+        current = None
+        seen = set()
+        for _ in range(40):
+            puzzle = pick_puzzle(level, current)
+            assert puzzle.level == level and puzzle.n_blanks == n_blanks
+            assert count_solutions(puzzle.grid, 2) == 1
+            assert current is None or puzzle.grid != current.grid
+            seen.add(puzzle.grid)
+            current = puzzle
+        assert len(seen) >= 20, (level, len(seen))

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import io
+import random
 from pathlib import Path
 
 import matplotlib
@@ -19,7 +20,7 @@ import streamlit.components.v1 as components
 from qsudoku.classical_solver import puzzle as pz
 from qsudoku.classical_solver.compare import benchmark
 from qsudoku.classical_solver.game import Game
-from qsudoku.classical_solver.puzzle import new_puzzle, rc
+from qsudoku.classical_solver.puzzle import rc
 from qsudoku.classical_solver.runtime import run_big_stack
 from qsudoku.classical_solver.solver import solve as classical_solve
 from qsudoku.quantum_circuit.grover import SearchProblem, optimal_iterations
@@ -54,19 +55,12 @@ def demo_mode() -> bool:
 def init_state() -> None:
     if "game" in ss:
         return
-    puzzle = pz.PRESETS["Easy"][0] if demo_mode() else new_puzzle("Easy")
-    ss.game = Game(puzzle)
+    ss.game = Game(pz.pick_puzzle("Easy"))
     ss.ui = UiState()
 
 
 def start(level: str) -> None:
-    if demo_mode():
-        puzzle = pz.PRESETS[level][0]
-    else:
-        puzzle = new_puzzle(level)
-        while puzzle.grid == ss.game.puzzle.grid:
-            puzzle = new_puzzle(level)
-    ss.game = Game(puzzle)
+    ss.game = Game(pz.pick_puzzle(level, ss.game.puzzle))
     ss.ui = UiState(game_no=ss.ui.game_no + 1, last_nonce=ss.ui.last_nonce)
     ss.ui.say("info", f"New {level} puzzle.")
 
@@ -134,8 +128,8 @@ def cost_at(grid: pz.Grid, k: int):
 
 
 @st.cache_data(show_spinner=False)
-def bench_rows(n: int):
-    return benchmark(n_puzzles=n, backend="emulator", seed=100)
+def bench_rows(n: int, seed: int):
+    return benchmark(n_puzzles=n, backend="emulator", seed=seed)
 
 
 # ================================================================ styling =====
@@ -625,12 +619,15 @@ def levels_section(active: bool) -> None:
         return
     if submitted:
         ss.benchmark_size = n
+        ss.benchmark_seed = random.randrange(1_000_000)     # new random puzzles on every run
     n = ss.get("benchmark_size")
     if n is None:
         return
-    st.caption(f"{n} puzzles per difficulty level")
+    seed = ss.benchmark_seed
+    st.caption(f"{n} random puzzles per difficulty level (seed {seed}; "
+               f"benchmark(n_puzzles={n}, seed={seed}) repeats this run)")
     with st.spinner("Solving puzzles…"):
-        st.markdown(R.bench_table(bench_rows(n)), unsafe_allow_html=True)
+        st.markdown(R.bench_table(bench_rows(n, seed)), unsafe_allow_html=True)
 
 
 # ================================================================== main =====
