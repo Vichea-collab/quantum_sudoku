@@ -71,20 +71,6 @@ def effort_bars(rows: list[tuple[str, float, str, str]]) -> str:
     return f'<div class="hb">{"".join(out)}</div><p class="hb-scale">Log scale</p>'
 
 
-def _ms(seconds: float) -> str:
-    ms = seconds * 1000
-    return f"{ms:,.0f} ms" if ms >= 100 else f"{ms:.1f} ms" if ms >= 1 else f"{ms:.2f} ms"
-
-
-def time_bars(rows: list[tuple[str, float, str]]) -> str:
-    """[(name, seconds, colour)] on a log scale from 1 µs, so 0.07 ms and 2 s can share one axis."""
-    floor = 1e-6
-    top = math.log10(max(max(v for _, v, _ in rows), floor * 10) / floor)
-    out = [_bar_row(name, 100 * math.log10(max(v, floor) / floor) / top, colour, _ms(v))
-           for name, v, colour in rows]
-    return f'<div class="hb">{"".join(out)}</div><p class="hb-scale">Log scale</p>'
-
-
 # ------------------------------------------------------------------ text ----
 def note(kind: str, text: str) -> str:
     return f'<div class="note note-{esc(kind)}" role="status">{text}</div>'
