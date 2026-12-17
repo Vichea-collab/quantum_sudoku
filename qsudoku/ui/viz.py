@@ -166,3 +166,29 @@ def plot_constraint_graph(problem: SearchProblem, ax=None, *, oracle_only: bool 
     title = "Oracle pair checks" if oracle_only else "Sudoku pair rules"
     ax.set_title(f"{title} ({len(pairs)})", color=NAVY, fontsize=10)
     return fig
+
+
+def plot_query_scaling(rows, ax=None):
+    """Search cost vs. number of fillings N (log-log), with fitted exponents a in cost ~ N^a."""
+    from ..quantum_algorithms.scaling import fit_exponent
+
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(7, 3.6))
+    else:
+        fig = ax.figure
+    spaces = [r.space for r in rows]
+    series = [("Grover (BBHT oracle queries)", [r.grover_mean for r in rows], ORANGE, "o"),
+              ("Blind guessing (reference)", [r.blind_mean for r in rows], GREY, "s"),
+              ("Backtracking (digit tries)", [r.backtracking_mean for r in rows], BLUE, "^")]
+    for label, costs, colour, marker in series:
+        fit = f" · N^{fit_exponent(spaces, costs):.2f}" if len(rows) > 1 else ""
+        ax.plot(spaces, costs, marker=marker, color=colour, lw=2, label=label + fit)
+    ax.set_xscale("log", base=4)
+    ax.set_yscale("log")
+    ax.set_xlabel("Candidate fillings N = 4^blanks")
+    ax.set_ylabel("Average cost")
+    ax.set_title("How search cost grows with the puzzle")
+    ax.legend(frameon=False, fontsize=8)
+    _style(ax)
+    fig.tight_layout()
+    return fig
