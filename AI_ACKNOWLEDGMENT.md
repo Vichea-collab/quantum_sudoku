@@ -8,7 +8,7 @@ We used **OpenAI Codex (GPT-6)** while building our 4×4 Sudoku project, which c
 
 **Labels used below**
 
-- **AI-assisted** means Codex helped write or revise parts of the code or materials.
+- **AI-assisted** means Codex helped write or revise parts of the code.
 - **AI-generated** means Codex wrote the specific code identified in the entry.
 - **Explanation only** means the recorded use was to explain existing code.
 
@@ -21,7 +21,6 @@ We used **OpenAI Codex (GPT-6)** while building our 4×4 Sudoku project, which c
 | Grover oracle helper qubits and circuit assembly | AI-assisted |
 | Qiskit Aer simulation and noise mitigation | AI-assisted |
 | Sudoku game and Streamlit interface | AI-assisted |
-| Submission materials | AI-assisted |
 
 ## 1. Classical Sudoku solver
 
@@ -53,14 +52,6 @@ Codex helped revise how Qiskit Aer runs and measures the circuit. It also helped
 **Files** — [`qsudoku/classical_solver/game.py`](qsudoku/classical_solver/game.py), [`qsudoku/ui/play.py`](qsudoku/ui/play.py), [`app.py`](app.py)
 
 Codex helped revise scoring and player input handling and worked on the circuit and measurement displays.
-
-## 5. Submission materials
-
-**Label** — AI-assisted
-
-**Related files** — [Project diagrams](docs/diagram/)
-
-Codex helped prepare the diagrams, report, and slides.
 
 ## Example prompts
 
