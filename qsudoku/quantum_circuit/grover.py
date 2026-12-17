@@ -94,7 +94,7 @@ class SearchProblem:
         return tuple(g)
 
     def is_valid_outcome(self, x: int) -> bool:
-        """Check one measured filling against the Sudoku rules (an NP-style verifier)."""
+        """Check one measured filling against the Sudoku rules (a rule checker)."""
         return is_solved(self.to_grid(x))
 
     def valid_share(self, counts: dict[int, int]) -> float:

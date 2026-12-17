@@ -1,6 +1,6 @@
 # Quantum Sudoku Solver
 
-In this project we solve 4×4 Sudoku in two ways: classical backtracking and Grover's quantum search. You can play the puzzle, compare the two solvers on the same board, and look at what the quantum part really does. This includes a search that never knows the answer in advance, quantum counting, how the cost grows with puzzle size (about √N), and what noise does on a model of a real IBM quantum computer. The project has a Streamlit app with a React board, and a Jupyter notebook that explains each step.
+In this project we solve 4×4 Sudoku in two ways: classical backtracking and Grover's quantum search. You can play the puzzle, compare the two solvers on the same board, and look at what the quantum part really does. This includes a search that never knows the answer in advance, quantum counting, how the cost grows with puzzle size (about √N), and what noise does on a model of a real IBM quantum computer. The project has a Streamlit app with a React board, and a Jupyter notebook that explains each step. Section 17 of the notebook lists the parts that go beyond our course lessons and explains them simply.
 
 Group 7 · Quantum Computing
 
@@ -79,7 +79,7 @@ If you turn on **Prune before Grover**, the Sudoku rules fill the cells they can
 
 The oracle emulator works for up to 10 blanks (1,048,576 fillings). This includes Hard circuits with up to 34 qubits, which are too big for a normal state-vector simulator. Our tests check that the oracle marks the right fillings and resets its helper qubits, that the emulator gives the same probabilities as Qiskit's statevector on Easy and Medium, and that the emulator marks the same fillings as a brute-force check on every preset.
 
-The **Device noise** experiment compiles the circuit for `FakeBrisbane` (from `qiskit-ibm-runtime`). It is a copy of a real 127-qubit IBM chip, with its qubit connections, its native ECR gates and its measured error rates. We simulate the circuit with and without this noise. No IBM account is needed.
+The **Device noise** experiment compiles the circuit for `FakeBrisbane` (from `qiskit-ibm-runtime`). It is a copy of a real 127-qubit IBM chip, with its qubit connections, its two-qubit gate (ECR) and its measured error rates. We simulate the circuit with and without this noise. No IBM account is needed.
 
 ## Results
 

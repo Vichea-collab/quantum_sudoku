@@ -22,7 +22,7 @@ Our lecturer was right. Before these changes, our "quantum" search got help from
 | Change | File | What it does now |
 | --- | --- | --- |
 | **The search never sees the answer** | `qsudoku/quantum_algorithms/search.py` | We use BBHT search (Boyer, Brassard, Høyer, Tapp 1998). It picks a random number of rounds below a limit that grows, measures **one** shot, and checks only that result against the Sudoku rules. It never needs the number of solutions. |
-| **Check one measured result at a time** | `SearchProblem.is_valid_outcome` | Checks one filling quickly, like checking a solution to an NP problem. This is the only classical step inside the search. |
+| **Check one measured result at a time** | `SearchProblem.is_valid_outcome` | Checks one measured filling quickly with the Sudoku rules. This is the only classical step inside the search. |
 | **Proof** | `tests/test_search.py::test_search_never_reads_the_reference_answer` | Makes the brute-force answer raise an error, then solves Easy (Aer), Medium (Aer) and Hard (emulator) puzzles and runs the noise lab. Everything still passes. |
 | **Oracle emulator** | `qsudoku/simulation/emulator.py` | For circuits above 18 qubits, it runs the oracle circuit's own X/CX/CCX/MCX gates on every possible filling. So the marked fillings come from the circuit itself, not from a classical answer. It gives exactly the same result as Qiskit's statevector on Easy and Medium, and it also works for the 32-qubit Hard case. |
 | **Quantum counting** | `qsudoku/quantum_algorithms/counting.py` | Estimates the number of solutions M with phase estimation on the Grover operator, using a quantum circuit. |
