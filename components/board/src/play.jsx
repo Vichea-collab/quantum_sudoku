@@ -171,6 +171,14 @@ export function PlayPanel({board, visible, clockAt, busyHint, onAction, onQuantu
           Auto notes
         </Tool>
       </div>
+      <div className="hint-pair">
+      <button className="qbtn cbtn" id="t-chint" title="Run backtracking on your board and reveal one cell"
+              disabled={over} onClick={() => onAction("chint")}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <path d="M6 4v6a4 4 0 0 0 4 4h8" /><path d="M14 10l4 4-4 4" /><circle cx="6" cy="4" r="1.6" fill="currentColor" />
+        </svg>
+        <span>Classical hint</span>
+      </button>
       <button className="qbtn" id="t-qhint" title="Run Grover's search on your board and reveal one cell"
               disabled={over || busyHint} onClick={onQuantumHint}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -181,6 +189,7 @@ export function PlayPanel({board, visible, clockAt, busyHint, onAction, onQuantu
         </svg>
         <span id="qhint-label">{busyHint ? "Searching…" : "Quantum hint"}</span>
       </button>
+      </div>
       <div className={`note ${board.msgKind}`} id="msg" role="status" aria-live="polite">
         <strong id="win-score" className="win-score" hidden={board.score == null}>
           {board.score != null && `Score ${board.score.toLocaleString()}`}

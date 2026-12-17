@@ -118,12 +118,15 @@
     border:0; border-radius:12px; padding:.8rem 1rem; background:var(--oracle); color:#fff; font-weight:600;}
   .qbtn:hover:not(:disabled){background:var(--oracle-deep);}
   .qbtn:disabled{opacity:.55; cursor:default;}
+  .hint-pair{display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-top:.9rem;}
+  .hint-pair .qbtn{margin-top:0;}
+  .cbtn{background:var(--qubit);} .cbtn:hover:not(:disabled){background:var(--qubit-deep);}
 
   .note{border-left:4px solid var(--qubit); background:var(--surface); padding:.75rem 1rem;
     border-radius:0 12px 12px 0; margin-top:1rem; font-size:.97rem; line-height:1.45;}
   .note.ok{border-color:var(--ok);} .note.warn{border-color:var(--amber);}
   .note.error{border-color:var(--error); background:var(--error-soft);}
-  .note.quantum{border-color:var(--oracle);}
+  .note.quantum{border-color:var(--oracle);} .note.classical{border-color:var(--qubit);}
   .note.won{border-color:var(--ok); font-weight:500;} .note.lost{border-color:var(--error); background:var(--error-soft); font-weight:500;}
   .win-score:not([hidden]){display:block; margin-bottom:.25rem; font-size:1.35rem; font-variant-numeric:tabular-nums;}
   .keys{margin:.9rem 0 0; font-size:.8rem; color:var(--ink2); line-height:1.7;}

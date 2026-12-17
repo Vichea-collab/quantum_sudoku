@@ -332,6 +332,7 @@ def solve_section(active: bool) -> None:
             '<div class="panel"><h3>Grover\'s search</h3><div class="row">' + body
             + R.stats([("Oracle queries", f"{gr.oracle_queries}"),
                        ("Runs", f"{len(gr.attempts)}"),
+                       ("Time", f"{gr.elapsed * 1000:.1f} ms"),
                        ("Qubits", f"{sp.n_search} + {sp.n_flags} helpers"),
                        ("Simulator", "Qiskit Aer" if gr.backend == "aer" else
                         "Oracle emulator" if gr.backend == "emulator" else "none needed")])
@@ -355,6 +356,17 @@ def solve_section(active: bool) -> None:
                          ("Grover", spread.solved_rate, R.AMBER)])
         + "</div>" + effort + "</div>",
         unsafe_allow_html=True)
+    if sp.n_blanks:
+        sim = "Qiskit Aer" if gr.backend == "aer" else "Oracle emulator"
+        ratio = gr.elapsed / max(cl.elapsed, 1e-9)
+        st.markdown(
+            '<div class="panel comparison-summary"><div><h3>Time on this computer</h3>'
+            + R.time_bars([("Backtracking", cl.elapsed, R.QUBIT),
+                           (f"Grover (simulated on {sim})", gr.elapsed, R.AMBER)])
+            + "</div></div>", unsafe_allow_html=True)
+        st.caption(f"Grover took {ratio:,.0f}× longer here because this is the cost of simulating a quantum "
+                   "circuit on a classical CPU, which grows with 2^qubits. On quantum hardware, time would "
+                   "follow circuit depth × gate time instead, so this does not measure quantum speed.")
     st.caption("Backtracking is deterministic. Grover is probabilistic: each run measures one random filling "
                f"and checks it. {spread.trials} runs: {spread.mean_queries:.0f} ± {spread.std_queries:.0f} "
                "oracle queries.")

@@ -170,3 +170,18 @@ def test_counting_slider_starts_at_enough_qubits_to_resolve_one_solution():
     open_tab(at, "Experiments")
     slider = next(s for s in at.slider if s.label == "Counting qubits t")
     assert slider.min == 6 and slider.value == 6
+
+
+def test_compare_shows_classical_and_grover_time_side_by_side():
+    at = fresh()
+    open_tab(at, "Compare")
+    text = page_text(at)
+    assert "Time on this computer" in text
+    assert "Grover (simulated on Qiskit Aer)" in text or "Grover (simulated on Oracle emulator)" in text
+    assert "simulating a quantum circuit on a classical CPU" in " ".join(c.value for c in at.caption)
+
+
+def test_time_bars_format_small_and_large_times():
+    from qsudoku.ui.render import time_bars
+    html = time_bars([("Backtracking", 0.00007, "#00f"), ("Grover", 0.25, "#f80")])
+    assert "0.07 ms" in html and "250 ms" in html and "Log scale" in html

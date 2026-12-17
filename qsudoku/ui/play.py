@@ -11,6 +11,7 @@ from typing import Callable
 
 from ..classical_solver.game import Game
 from ..classical_solver.puzzle import CELLS, DIGITS, LEVELS, PEERS, rc
+from ..classical_solver.solver import solve
 
 GroverFn = Callable[[tuple[int, ...]], object]          # grid -> GroverResult
 MeasureFn = Callable[[tuple[int, ...], int], object]    # (grid, rounds) -> GroverResult
@@ -92,6 +93,8 @@ def apply_action(game: Game, ui: UiState, action: dict | None, grover: GroverFn 
             cell, _, why = h
             ui.select(cell)
             ui.say("info", why)
+    elif kind == "chint":
+        _classical_hint(game, ui)
     elif kind == "qhint":
         _quantum_hint(game, ui, grover)
     elif kind == "measure":
@@ -119,6 +122,23 @@ def _digit(game: Game, ui: UiState, d: int) -> None:
         ui.say("error", f"Incorrect digit. Mistake {game.mistakes} of {game.max_mistakes}.")
     elif res == "ok":
         ui.say("ok", "Correct.")
+
+
+def _classical_hint(game: Game, ui: UiState) -> None:
+    """Backtracking on the current board, the classical counterpart of the quantum hint."""
+    grid = game.solver_grid
+    cells = [i for i, v in enumerate(grid) if v == 0]
+    if game.over or not cells:
+        return
+    res = solve(grid)
+    if not res.solved:
+        ui.say("warn", "Backtracking found no valid filling for this board.")
+        return
+    cell = ui.sel if ui.sel in cells else cells[0]
+    game.reveal(cell, res.solution[cell])
+    ui.select(cell)
+    ui.say("classical", f"Backtracking filled {_where(cell)} after {res.tries} digit tries "
+                        f"({res.elapsed * 1000:.2f} ms).")
 
 
 def _quantum_hint(game: Game, ui: UiState, grover: GroverFn | None) -> None:

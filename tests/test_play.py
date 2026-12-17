@@ -186,3 +186,20 @@ def test_new_game_request_validates_and_dedupes():
     assert new_game_request(ui, {"type": "new", "level": "Huge", "nonce": 6}) is None
     assert new_game_request(ui, {"type": "new", "level": [], "nonce": 7}) is None
     assert new_game_request(ui, {"type": "digit", "nonce": 8}) is None
+
+
+def test_classical_hint_runs_backtracking_and_reveals_one_cell():
+    g, ui = setup()
+    sol = g.puzzle.solution
+    i = blank(g)
+    assert act(g, ui, 1, type="chint", sel=i)
+    assert g.values[i] == sol[i] and g.hints_used == 1 and ui.msg_kind == "classical"
+    assert "Backtracking filled" in ui.msg_text and "digit tries" in ui.msg_text and " ms)" in ui.msg_text
+
+
+def test_classical_hint_does_nothing_on_a_finished_board():
+    g, ui = setup()
+    for cell in p.blanks(g.puzzle.grid):
+        g.place(cell, g.puzzle.solution[cell])
+    act(g, ui, 1, type="chint", sel=None)
+    assert g.hints_used == 0
