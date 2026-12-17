@@ -125,3 +125,12 @@ def test_aer_refuses_circuits_too_big_for_memory():
 def test_unknown_backend_is_rejected():
     with pytest.raises(ValueError, match="backend"):
         run_grover(p.PRESETS["Easy"][0].grid, backend="fast")
+
+
+def test_comparison_rows_do_not_report_bbht_run_share_as_success_rate():
+    from qsudoku.classical_solver.compare import compare
+    c = compare(p.PRESETS["Easy"][0].grid, backend="emulator", seed=1)
+    rows = {r["metric"]: r for r in c.rows()}
+    assert "Success rate" not in rows
+    assert rows["Solved within budget"]["Grover"] is True
+    assert rows["Runs until a valid measurement"]["Grover"] == len(c.grover.attempts)

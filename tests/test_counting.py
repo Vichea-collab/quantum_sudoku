@@ -27,3 +27,26 @@ def test_counting_refuses_circuits_above_the_aer_limit():
 def test_counting_refuses_a_complete_board():
     with pytest.raises(ValueError, match="blank"):
         quantum_count(SearchProblem.from_grid(p.PRESETS["Easy"][0].solution))
+
+
+def test_too_few_counting_qubits_are_refused_for_easy():
+    # θ/π·2^t must exceed one register step, or M=1 reads as M=2 (measured: t=5 gave 2.46).
+    with pytest.raises(ValueError, match="counting qubits"):
+        quantum_count(SearchProblem.from_grid(p.PRESETS["Easy"][0].grid), t=5)
+
+
+def test_small_medium_boards_are_refused_rather_than_reporting_zero():
+    sp = SearchProblem.from_grid(p.PRESETS["Medium"][2].grid)     # 12 qubits; needs t >= 8
+    assert sp.n_qubits == 12
+    with pytest.raises(ValueError):
+        quantum_count(sp, t=6)
+
+
+def test_minimum_counting_qubits_follow_pi_root_n():
+    from qsudoku.quantum_algorithms.counting import min_counting_qubits
+    assert min_counting_qubits(256) == 6 and min_counting_qubits(4096) == 8
+
+
+def test_symmetric_counting_peaks_are_folded_together():
+    r = quantum_count(SearchProblem.from_grid(p.PRESETS["Easy"][0].grid), t=6, seed=7)   # peak at b = 63
+    assert r.best <= 2 ** (r.t - 1) and r.rounded == 1

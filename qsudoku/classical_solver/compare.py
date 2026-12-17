@@ -25,7 +25,9 @@ class Comparison:
         c, g = self.classical, self.grover
         return [
             {"metric": "Solved", "Classical": c.solved, "Grover": g.solved},
-            {"metric": "Success rate", "Classical": float(c.solved), "Grover": g.success_probability},
+            {"metric": "Solved within budget", "Classical": c.solved, "Grover": g.solved},
+            {"metric": "Runs until a valid measurement", "Classical": "1 (deterministic)",
+             "Grover": len(g.attempts)},
             {"metric": "Search effort", "Classical": f"{c.tries} tries",
              "Grover": f"{g.oracle_queries} oracle queries over {len(g.attempts)} runs"},
             {"metric": "Search space", "Classical": "branches checked against Sudoku rules",

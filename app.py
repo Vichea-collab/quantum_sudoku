@@ -23,7 +23,7 @@ from qsudoku.classical_solver.puzzle import new_puzzle, rc
 from qsudoku.classical_solver.runtime import run_big_stack
 from qsudoku.classical_solver.solver import solve as classical_solve
 from qsudoku.quantum_circuit.grover import SearchProblem, optimal_iterations
-from qsudoku.quantum_algorithms.counting import quantum_count
+from qsudoku.quantum_algorithms.counting import min_counting_qubits, quantum_count
 from qsudoku.quantum_algorithms.scaling import fit_exponent, grover_trials, query_scaling
 from qsudoku.quantum_algorithms.search import run_grover
 from qsudoku.simulation.grover import AER_QUBIT_LIMIT, circuit_stats
@@ -519,16 +519,24 @@ def counting_section(active: bool) -> None:
     with st.expander("Quantum counting"):
         st.caption("Phase estimation on the Grover operator estimates how many fillings are valid, "
                    "so the round count comes from a quantum circuit instead of a classical count.")
-        with st.form("quantum_counting"):
-            t = st.slider("Counting qubits t", 5, 7, 6)
-            submitted = st.form_submit_button("Run quantum counting")
-        if not active:
-            return
         grid = ss.game.puzzle.grid
         sp = SearchProblem.from_grid(grid)
-        if sp.n_qubits + t > AER_QUBIT_LIMIT:
-            st.caption(f"This puzzle's circuit needs {sp.n_qubits} + {t} qubits, too wide for quantum counting "
-                       f"on a laptop simulator (limit {AER_QUBIT_LIMIT}). Try an Easy puzzle.")
+        t_min = min_counting_qubits(sp.space)
+        t_max = min(7, AER_QUBIT_LIMIT - sp.n_qubits)
+        if t_max < t_min:
+            st.caption(f"This puzzle needs at least {t_min} counting qubits on top of its {sp.n_qubits} circuit "
+                       f"qubits, too wide for quantum counting on a laptop simulator (limit {AER_QUBIT_LIMIT}). "
+                       "Try an Easy puzzle.")
+            return
+        with st.form("quantum_counting"):
+            if t_max > t_min:
+                t = st.slider("Counting qubits t", t_min, t_max, t_min,
+                              help=f"At least {t_min}: 2^t must reach π·√N to resolve a single solution.")
+            else:
+                t = t_min
+                st.caption(f"{t} counting qubits")
+            submitted = st.form_submit_button("Run quantum counting")
+        if not active:
             return
         if submitted:
             with st.spinner("Running phase estimation…"):

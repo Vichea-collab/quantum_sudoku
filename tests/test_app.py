@@ -162,3 +162,11 @@ def test_device_section_runs_on_a_hard_board():
     assert not at.exception, [e.value for e in at.exception]
     assert "IBM device model" in " ".join(str(t.value.columns.tolist()) for t in at.table)
     assert "fake_brisbane" in " ".join(c.value for c in at.caption)
+
+
+def test_counting_slider_starts_at_enough_qubits_to_resolve_one_solution():
+    at = fresh()
+    at.session_state.game = Game(PRESETS["Easy"][0])
+    open_tab(at, "Experiments")
+    slider = next(s for s in at.slider if s.label == "Counting qubits t")
+    assert slider.min == 6 and slider.value == 6

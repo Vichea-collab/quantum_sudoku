@@ -34,9 +34,11 @@ labelled as reference use it: the theory success curve and blind guessing.
 
 | Puzzle | True M | Best outcome b / 64 | Estimate N·sin²(πb/64) | Rounded | Rounds it suggests |
 | --- | --- | --- | --- | --- | --- |
-| Easy 1 | 1 | 63 | 0.62 | **1** | 12 |
+| Easy 1 | 1 | 1 (63 and 1 are the same peak, folded) | 0.62 | **1** | 12 |
 | `.2.4/.4.2/2143/4321` | 2 | 2 | 2.46 | **2** | 8 |
 | Conflicting clues | 0 | 0 | 0.00 | **0** | 0 |
+
+Counting needs enough counting qubits: 2^t ≥ π·√N, so t ≥ 6 for Easy. With t = 5, Easy reads as M = 2. Medium needs t ≥ 8, which with its circuit exceeds the 18-qubit simulator, so the app refuses Medium and Hard rather than report a wrong M.
 
 A pitfall we found: our diffuser carries a −1 global phase. Plain Grover search can't see it, but under
 a control it shifts every eigenphase by π, so counting returns N − M. `grover_operator` adds π to the
@@ -55,7 +57,7 @@ app now shows, is **how** each one gets there.
 | Medium 1 | deterministic | 83.8 ± 44.6 | 10 – 184 | 50 rounds |
 | Hard 1 | deterministic | 419.2 ± 181.7 | 179 – 848 | 201 rounds |
 
-Not knowing M costs about 2× the ideal round count. That is the honest price of not reading the answer.
+Not knowing M costs 1.4–2.1× the ideal round count (Easy 1.36×, Medium 1.68×, Hard 2.09×). That is the honest price of not reading the answer.
 On a board with no solution, BBHT stops after 9·⌈√N⌉ queries and reports "probably has no solution".
 
 ### Cost grows like √N (2–8 blanks, 3 puzzles × 20 runs each)
@@ -90,4 +92,4 @@ Two-blank subproblem of Easy 1, `fake_brisbane`, optimization level 3, 1,024 sho
 | 3 | 161 | 756 | **96.1%** | 32.2% |
 
 Ideal theory says 3 rounds is best. On the device model the extra 52 ECR gates cost more than the extra
-amplification gains, so 2 rounds wins. No classical solver has this trade-off.
+amplification gains, so 2 rounds wins. The trade-off comes from gate noise on the hardware, not from the puzzle.
