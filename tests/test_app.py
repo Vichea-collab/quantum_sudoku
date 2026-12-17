@@ -58,6 +58,14 @@ def test_tabs_only_compute_results_when_requested(monkeypatch):
     assert not at.exception
     assert "Grover circuit diagram" in page_text(at)
     assert "Estimates for 12 rounds" in page_text(at)
+
+    for view, diagram in (("Oracle gates", "Expanded oracle circuit"),
+                          ("Diffuser gates", "Expanded diffuser circuit"),
+                          ("Overview", "Grover circuit diagram")):
+        at.radio(key="grover_circuit_view").set_value(view).run()
+        assert not at.exception
+        assert f'alt="{diagram}"' in page_text(at)
+
     next(button for button in at.button if button.label == "Run benchmark").click().run()
     assert not at.exception
     assert 'class="bench"' in page_text(at)

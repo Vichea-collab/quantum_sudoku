@@ -1,12 +1,20 @@
 # Quantum Sudoku Solver
 
-In this project we solve 4×4 Sudoku in two ways: classical backtracking and Grover's quantum search. You can play the puzzle, compare the two solvers on the same board, and look at what the quantum part really does. This includes a search that never knows the answer in advance, quantum counting, how the cost grows with puzzle size (about √N), and what noise does on a model of a real IBM quantum computer. The project has a Streamlit app with a React board, and a Jupyter notebook that explains each step.
-
 Group 7 · Quantum Computing
 
-## Quick start
+We solve a 4×4 Sudoku in two ways:
 
-You need **Python 3.12**. Run these commands from the project folder. All Python packages and their versions are listed in [requirements.txt](requirements.txt).
+- **Backtracking** (classical): try digits one by one, and go back when a digit breaks a rule.
+- **Grover's search** (quantum): put every possible answer in superposition, make the right answers more likely, then measure.
+
+Our project has two parts:
+
+- **An app** where you can play Sudoku and compare the two solvers.
+- **A notebook** that explains every step, with experiments.
+
+## How to run it
+
+You need **Python 3.12**. Open a terminal in the project folder and run:
 
 ```bash
 python3.12 -m venv .venv
@@ -14,95 +22,103 @@ python3.12 -m venv .venv
 .venv/bin/python -m streamlit run app.py
 ```
 
-Then open the local link that Streamlit prints. On Windows, create the environment with `py -3.12 -m venv .venv` and use `.venv\Scripts\python.exe` instead of `.venv/bin/python`.
+Then open the link that Streamlit shows.
 
-Every level gives a new random puzzle, and **New game** never gives the same board twice in a row. This is also true in [demo mode](http://localhost:8501/?demo=1), which only fixes Grover's random seed so that a hint gives the same result each time. The benchmark in Experiments also uses new random puzzles on every run and shows its seed. The numbers in our report come from fixed inputs, and the notebook uses the same inputs, so they can be reproduced: the benchmark is `benchmark(n_puzzles=10, seed=100)`, and the noise results use the Easy 1 preset (`PRESETS["Easy"][0]`).
+On Windows, use `py -3.12 -m venv .venv` and `.venv\Scripts\python.exe` instead.
 
-### Notebook and tests
-
-Start JupyterLab from the project folder, then open [Quantum_Sudoku.ipynb](notebooks/Quantum_Sudoku.ipynb) with the Python 3 kernel from `.venv`.
+**Open the notebook:**
 
 ```bash
 .venv/bin/python -m jupyterlab notebooks/
 ```
 
-Run all the tests with pytest:
+Then open `Quantum_Sudoku.ipynb`.
+
+**Run the tests:**
 
 ```bash
 .venv/bin/python -m pytest -q tests
 ```
 
-### Rebuild the React board
-
-The built board is already in the repository, so the app works with only the Python setup above. If you change [the board source](components/board/src/), install Node.js and npm, then rebuild it:
+**Change the board (optional):** the board is made with React and is already built. You only need Node.js if you change files in `components/board/src/`. Then run:
 
 ```bash
 npm ci --prefix components/board
 npm run build --prefix components/board
 ```
 
-## Using the app
+## What is in the app
 
-- **Play** starts with a random Easy puzzle. Choose Easy (4 blanks), Medium (6 blanks) or Hard (8 blanks) to get a new puzzle with exactly one solution. When the board is selected, use the arrow keys to move, `1`–`4` to enter a digit, `N` for notes, `Backspace` to erase, `Z` to undo, and `H` for a hint from the rules.
-  - **Classical hint** runs backtracking on your board and fills one cell. It shows how many digits it tried and how long it took.
-  - **Quantum hint** runs Grover's search (BBHT) on your board and fills one cell once it measures a valid answer. It shows how many runs and oracle queries it needed.
-  - The game ends after 3 mistakes. The timer pauses when you leave the Play tab. A win gives 100 points per starting blank, minus 1 per second, 50 per mistake and 75 per hint (never below 0).
-- **Grover's view** opens from Play (press `G` when the board is selected). Move the round slider, or click the curve, to see how the probability of each digit changes. **Step** goes through the stages one by one: prepare, oracle, diffuser, measure. **Reset** goes back to the start, and **Measure** runs 1,024 shots and shows a histogram.
-- **Compare** runs both solvers on the original puzzle. Backtracking always does the same thing. Grover uses BBHT search, which never knows how many solutions there are, so we show how many oracle queries and runs it needed, a **Grover runs** table (rounds, measured digits, valid or not), and the spread over 20 repeated runs. **Valid measurements per run** shows that backtracking always gets the answer in its one run, while most Grover runs measure a wrong filling. Each solver shows its time. Grover's time is marked *simulated* because it is the time to simulate the circuit on a normal computer, not the speed of a real quantum computer. **Replay backtracking** shows the search step by step. **Settings** has the optional pruning switches and the simulator choice for small circuits.
-- **Experiments** shows the circuit, the gates inside the oracle, and how big the circuit gets after transpiling.
-  - The **Aer noise experiment** compares Qiskit optimization levels 0–3 on a small two-blank problem, and uses Mitiq to estimate the success rate with zero noise.
-  - **Quantum counting** estimates how many solutions there are with phase estimation (Easy puzzles only, up to 18 qubits).
-  - **Query scaling** shows how the number of oracle queries grows with the puzzle size, and fits the growth rate.
-  - **Device noise** runs 0 to 3 rounds on `FakeBrisbane`, a model of a real IBM chip.
-  - The **solver benchmark** compares both solvers with blind guessing on 3, 5 or 10 puzzles per level.
+The app has three tabs.
 
-## How Grover's search works in our project
+**1. Play**
 
-Each blank uses two qubits (`1 → 00`, `2 → 01`, `3 → 10`, `4 → 11`), so a puzzle with *b* blanks has 4ᵇ possible fillings. The oracle flips the sign (phase) of every filling that follows the Sudoku rules. Some checks need helper qubits, and the oracle resets them to |0⟩ at the end. The diffuser then makes the marked fillings more likely.
+- Pick Easy (4 empty cells), Medium (6) or Hard (8). Every game is a new random puzzle with one answer.
+- Keys: arrows to move, `1`–`4` to type a digit, `N` for notes, `Backspace` to erase, `Z` to undo, `H` for a hint.
+- **Classical hint**: backtracking fills one cell and shows how many digits it tried.
+- **Quantum hint**: Grover fills one cell and shows how many runs it needed.
+- You lose after 3 mistakes. You get more points if you finish fast and use fewer hints.
+- **Grover's view** (press `G`): see how the chance of each digit changes after every Grover round.
 
-Our search never knows the answer in advance. We use **BBHT** search (Boyer, Brassard, Høyer, Tapp):
-1. Pick a random number of rounds k below a limit m.
-2. Measure one shot.
-3. Check only that measured filling against the Sudoku rules (`SearchProblem.is_valid_outcome`).
-4. If it is wrong, make m 6/5 bigger (up to √N) and try again.
+**2. Compare**
 
-The search stops after 9·⌈√N⌉ oracle queries and then says the board probably has no solution. One of our tests makes the brute-force answer raise an error during the search, to prove that the search never reads it.
+- Both solvers solve the same puzzle.
+- Backtracking does the same steps every time.
+- Grover is random. Each run measures one answer and checks it. Most runs give a wrong answer, so Grover needs several runs.
+- Grover's time says *simulated*, because we run it on a normal laptop, not on a real quantum computer.
 
-**Quantum counting** estimates the number of solutions M with phase estimation on the Grover operator. On Easy puzzles, with at least 6 counting qubits (2^t ≥ π·√N), it finds M = 1, which gives the same 12 rounds as a known M. Medium and Hard need 8 or more counting qubits on top of their circuit. That is more than our 18-qubit simulator limit, so the app does not run them instead of giving a wrong M.
+**3. Experiments**
 
-If you turn on **Prune before Grover**, the Sudoku rules fill the cells they can decide before the quantum search starts. This is a hybrid step, and it is off by default.
+- See one Grover round, then switch to see the gates inside the oracle or the diffuser.
+- See how many gates the full circuit needs.
+- **Noise**: see how errors in the gates lower the success rate, and how Mitiq can fix part of it.
+- **Quantum counting**: find how many answers a puzzle has with a quantum circuit (Easy only).
+- **Query scaling**: see how the work grows when the puzzle gets bigger.
+- **Device noise**: run the circuit on a model of a real IBM chip (`FakeBrisbane`). No IBM account is needed.
+- **Benchmark**: compare the solvers on many puzzles.
 
-| Simulator | What it does | When the app uses it |
+## How our Grover search works
+
+1. Each empty cell uses **2 qubits**: `1 = 00`, `2 = 01`, `3 = 10`, `4 = 11`.
+2. The **oracle** marks every filling that follows the Sudoku rules.
+3. The **diffuser** makes the marked fillings more likely.
+4. We **measure** one filling and check it with the Sudoku rules.
+
+Grover does **not** know the answer before it starts. We use a version called **BBHT**: it picks a random number of rounds, measures once, and checks the result. If the result is wrong, it tries again with a few more rounds.
+
+We use two simulators:
+
+| Simulator | What it does | When |
 | --- | --- | --- |
-| `aer` | Simulates every gate on the search and helper qubits with Qiskit Aer | Up to 18 qubits in total |
-| `emulator` | Runs the oracle circuit's own X/CX/CCX/MCX gates on every possible filling, then applies the diffuser with NumPy | Above 18 qubits |
+| Qiskit Aer | Runs every gate of the real circuit | Up to 18 qubits |
+| Oracle emulator | Runs our oracle's gates on every possible filling (faster) | More than 18 qubits |
 
-The oracle emulator works for up to 10 blanks (1,048,576 fillings). This includes Hard circuits with up to 34 qubits, which are too big for a normal state-vector simulator. Our tests check that the oracle marks the right fillings and resets its helper qubits, that the emulator gives the same probabilities as Qiskit's statevector on Easy and Medium, and that the emulator marks the same fillings as a brute-force check on every preset.
+## Our results
 
-The **Device noise** experiment compiles the circuit for `FakeBrisbane` (from `qiskit-ibm-runtime`). It is a copy of a real 127-qubit IBM chip, with its qubit connections, its two-qubit gate (ECR) and its measured error rates. We simulate the circuit with and without this noise. No IBM account is needed.
+Both solvers found the right answer for **all 30 test puzzles**. Average work for each level:
 
-## Results
+| Solver | Easy | Medium | Hard |
+| --- | --- | --- | --- |
+| Backtracking (digits tried) | 11.3 | 17.3 | 22.8 |
+| Grover (oracle queries) | 17.9 | 98.4 | 339.1 |
+| Blind guessing (guesses) | 128.5 | 2,048.5 | 32,768.5 |
 
-- With `benchmark(n_puzzles=10, seed=100)`, both solvers solve **all 30 benchmark puzzles**. Backtracking needs on average **11.3**, **17.3** and **22.8** digit tries for Easy, Medium and Hard. BBHT Grover needs on average **17.9**, **98.4** and **339.1** oracle queries. Blind guessing needs on average **128.5**, **2,048.5** and **32,768.5** guesses.
-- Grover is probabilistic. Over 20 runs on Hard 1, BBHT used **419 ± 182** oracle queries (from 179 to 848). Backtracking does the same 12 tries on Easy 1 every time.
-- For puzzles with 2 to 8 blanks, the fitted growth rates are **0.62** for Grover (theory: 0.5), **0.99** for blind guessing and **0.20** for backtracking. Grover's quadratic speedup is over unstructured search like blind guessing. Backtracking does better because it uses the structure of Sudoku.
-- Quantum counting with 6 counting qubits estimates **1**, **2** and **0** solutions for Easy 1, a board with two solutions, and a board with conflicting clues.
-- On the `FakeBrisbane` device model (two blanks of Easy 1, 1,024 shots), the success rate after 0–3 rounds is **6.2%, 30.3%, 40.0%, 32.2%**, compared with 6.5%, 45.8%, 90.1%, 96.1% without noise. Because of the noise, the best number of rounds goes from 3 down to 2.
-- With the first two blanks of Easy 1, the level-1 circuit has **84 CX gates**. With **0.5% CX noise** and **1,024 shots**, the success rate drops from **96.1%** (no noise) to **66.0%**. Mitiq's zero-noise extrapolation estimates **75.1%**.
+- Grover needs far fewer steps than blind guessing. Its work grows like **√N**, and blind guessing grows like **N** (we measured 0.62 and 0.99).
+- Backtracking is still the fastest on a 4×4 Sudoku, because it uses the Sudoku rules to skip wrong answers.
+- **Noise matters.** On the IBM chip model, 2 Grover rounds worked best (40.0%), not 3, because every extra round adds more noisy gates.
+- With 0.5% gate noise, the success rate dropped from **96.1%** to **66.0%**. Mitiq brought it back up to about **75.1%**.
 
-See [docs/feedback-response.md](docs/feedback-response.md) for what we changed after our lecturer's feedback.
+To get the same numbers again, the notebook uses fixed inputs: `benchmark(n_puzzles=10, seed=100)` and the Easy 1 puzzle (`PRESETS["Easy"][0]`).
 
-## Project layout
+[docs/feedback-response.md](docs/feedback-response.md) explains what we changed after our lecturer's feedback.
 
-| Path | What is inside |
+## Project folders
+
+| Folder | What is inside |
 | --- | --- |
-| [app.py](app.py) | The Streamlit app and its three tabs |
-| [components/board/](components/board/) | The React board, Grover's view and the built bundle |
-| [qsudoku/](qsudoku/) | Puzzle generation, game logic, solvers, benchmarks and plots |
-| [qsudoku/quantum_algorithms/](qsudoku/quantum_algorithms/) | BBHT search, quantum counting and scaling experiments |
-| [qsudoku/simulation/](qsudoku/simulation/) | The Aer backend, the oracle emulator, the IBM device model and the noise experiments |
-| [notebooks/](notebooks/) | The step-by-step notebook with all experiment results |
-| [tests/](tests/) | Unit tests and Streamlit app tests |
-| [docs/](docs/) | Our report and diagrams |
-
-Our final report is available as a [PDF](docs/Quantum_Sudoku_Solver-Report.pdf) and a [Word document](docs/Quantum_Sudoku_Solver-Report.docx). We also made [architecture and activity diagrams](docs/diagram/).
+| `app.py` | The app |
+| `components/board/` | The game board (React) |
+| `qsudoku/` | Our Python code: puzzles, solvers, Grover, noise |
+| `notebooks/` | The notebook |
+| `tests/` | The tests |
+| `docs/` | Our report ([PDF](docs/Quantum_Sudoku_Solver-Report.pdf), [Word](docs/Quantum_Sudoku_Solver-Report.docx)) and [diagrams](docs/diagram/) |

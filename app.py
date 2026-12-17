@@ -23,7 +23,7 @@ from qsudoku.classical_solver.game import Game
 from qsudoku.classical_solver.puzzle import rc
 from qsudoku.classical_solver.runtime import run_big_stack
 from qsudoku.classical_solver.solver import solve as classical_solve
-from qsudoku.quantum_circuit.grover import SearchProblem, optimal_iterations
+from qsudoku.quantum_circuit.grover import SearchProblem, build_diffuser, optimal_iterations
 from qsudoku.quantum_algorithms.counting import min_counting_qubits, quantum_count
 from qsudoku.quantum_algorithms.scaling import fit_exponent, grover_trials, query_scaling
 from qsudoku.quantum_algorithms.search import run_grover
@@ -106,8 +106,12 @@ def device_result(grid: pz.Grid):
     return device_experiment(SearchProblem.from_grid(grid))
 
 
-def _circuit_png(grid: pz.Grid, expand: bool) -> tuple[bytes, int]:
-    fig = viz.plot_circuit(SearchProblem.from_grid(grid), expand_oracle=expand)
+def _circuit_png(grid: pz.Grid, view: str) -> tuple[bytes, int]:
+    problem = SearchProblem.from_grid(grid)
+    if view == "Diffuser gates":
+        fig = build_diffuser(problem.n_search).draw("mpl", fold=-1, style=viz.CIRCUIT_STYLE)
+    else:
+        fig = viz.plot_circuit(problem, expand_oracle=(view == "Oracle gates"))
     buf = io.BytesIO()
     render_dpi = 130
     fig.savefig(buf, format="png", dpi=render_dpi, bbox_inches="tight")
@@ -118,8 +122,8 @@ def _circuit_png(grid: pz.Grid, expand: bool) -> tuple[bytes, int]:
 
 
 @st.cache_data(max_entries=24, show_spinner=False)
-def circuit_png(grid: pz.Grid, expand: bool) -> tuple[bytes, int]:
-    return heavy(_circuit_png, grid, expand)
+def circuit_png(grid: pz.Grid, view: str) -> tuple[bytes, int]:
+    return heavy(_circuit_png, grid, view)
 
 
 @st.cache_data(max_entries=24, show_spinner=False)
@@ -230,11 +234,11 @@ iframe[title="app.qsudoku_board"]{display:block;}
 
 .circuit{background:#fff; border:1px solid var(--line); border-radius:14px; padding:1.2rem; overflow:auto;}
 .circuit img{display:block; margin:0 auto; width:auto; max-width:100%; max-height:520px;}
-.circuit.oracle{width:fit-content; max-width:100%; max-height:min(70vh,40rem); margin-inline:auto;
+.circuit.gate-detail{width:fit-content; max-width:100%; max-height:min(70vh,40rem); margin-inline:auto;
   padding:clamp(.625rem,2vw,1.2rem);}
-.circuit.oracle img{width:var(--oracle-width); max-width:max(100%,calc(var(--oracle-width) * .7));
+.circuit.gate-detail img{width:var(--gate-width); max-width:max(100%,calc(var(--gate-width) * .7));
   max-height:none; height:auto;}
-.circuit.oracle:focus-visible{outline:2px solid var(--qubit); outline-offset:2px;}
+.circuit.gate-detail:focus-visible{outline:2px solid var(--qubit); outline-offset:2px;}
 
 .bench-scroll{max-width:100%; overflow-x:auto;}
 table.bench{width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums;}
@@ -410,21 +414,30 @@ def circuit_section() -> None:
     grid = ss.game.puzzle.grid
     sp = SearchProblem.from_grid(grid)
     k = optimal_iterations(sp.space, 1)        # the original puzzle has one solution by construction
-    expand = st.toggle("Show oracle gates", value=False,
-                       help="The oracle marks valid fillings, then resets the helper qubits.")
-    image, display_width = circuit_png(grid, expand)
+    view = st.radio("Circuit view", ["Overview", "Oracle gates", "Diffuser gates"],
+                    horizontal=True, key="grover_circuit_view")
+    image, display_width = circuit_png(grid, view)
     png = base64.b64encode(image).decode()
-    view = 'class="circuit"'
-    if expand:
-        view = ('class="circuit oracle" role="region" aria-label="Expanded oracle circuit" tabindex="0" '
-                f'style="--oracle-width:{display_width}px"')
-    st.markdown(f'<div {view}><img alt="Grover circuit diagram" '
+    diagram = {
+        "Overview": "Grover circuit diagram",
+        "Oracle gates": "Expanded oracle circuit",
+        "Diffuser gates": "Expanded diffuser circuit",
+    }[view]
+    frame = 'class="circuit"'
+    if view != "Overview":
+        frame = (f'class="circuit gate-detail" role="region" aria-label="{diagram}" tabindex="0" '
+                 f'style="--gate-width:{display_width}px"')
+    st.markdown(f'<div {frame}><img alt="{diagram}" '
                 f'src="data:image/png;base64,{png}"></div>',
                 unsafe_allow_html=True)
-    caption = f"{sp.n_search} search qubits (two per blank) and {sp.n_flags} oracle helper qubits."
-    if not expand:
-        caption += f" One round shown. The full circuit uses {k}."
-    st.caption(caption)
+    qubits = f"{sp.n_search} search qubits (two per blank) and {sp.n_flags} oracle helper qubits."
+    captions = {
+        "Overview": f"{qubits} One Grover round shown. Estimates below use {k} fixed rounds.",
+        "Oracle gates": f"{qubits} The oracle flips the phase of valid fillings and uncomputes its checks.",
+        "Diffuser gates": (f"The diffuser reflects amplitudes about their mean on the {sp.n_search} "
+                           "search qubits."),
+    }
+    st.caption(captions[view])
     st.markdown(f"### Estimates for {k} rounds")
     s = cost_at(grid, k)
     resources = {
