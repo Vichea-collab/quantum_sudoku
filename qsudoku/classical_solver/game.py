@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 
 from .puzzle import CELLS, PEERS, Grid, Puzzle, candidates, rc
 from .solver import propagate
@@ -34,11 +34,13 @@ class Game:
     _elapsed: float = 0.0
     _running_since: float | None = None
     _now: callable = time.monotonic
+    start_timer: InitVar[bool] = True
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, start_timer: bool) -> None:
         self.values = list(self.puzzle.grid)
         self.notes = [set() for _ in range(CELLS)]
-        self.resume()
+        if start_timer:
+            self.resume()
 
     # ----------------------------------------------------------- status ----
     def is_given(self, i: int) -> bool:
